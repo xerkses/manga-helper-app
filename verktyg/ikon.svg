@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 180 180">
-<!-- Källan till ikon.png och ikon-mork.png (mörk: bakgrund och ögon #1b1838, figur #f9dfe3, bubblans kant #8f86c9): samma figur som på startsidan. Rita om den i 512 x 512. -->
+<!-- Källan till ikon-mork.png och ikon-180.png (byt färger: bakgrund och ögon #1b1838, figur #f9dfe3, bubblans kant #8f86c9): samma figur som på startsidan. Rita om den i 512 x 512. -->
 <rect width="180" height="180" fill="#f6c8cf"/>
 <g transform="translate(-107 9) scale(1.35)">
 <g fill="#1f1b4d"><path d="M100 140V104q0-26 26-26t26 26v36Z"/><circle cx="126" cy="56" r="24"/><path d="M100 58l-6-28 17 9 9-18 12 16 18-9 4 32q-26-20-54-2Z"/></g>
