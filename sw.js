@@ -1,6 +1,6 @@
 // Sparar själva appen på enheten så att den startar utan nät. Modellerna sparas för sig, i modeller.js.
-const CACHE = "mangahjalpen-app-6";
-const FILES = ["./", "index.html", "app.js", "modeller.js", "las.js", "ordning.js", "oversatt.js", "manifest.webmanifest", "ikon.png",
+const CACHE = "mangahjalpen-app-7";
+const FILES = ["./", "index.html", "app.js", "modeller.js", "las.js", "ordning.js", "oversatt.js", "manifest.webmanifest", "ikon.png", "ikon-mork.png",
   "models/bubblor.onnx", "models/tecken.txt", "vendor/transformers.min.js", "vendor/ort.wasm.min.mjs",
   "vendor/ort-wasm-simd-threaded.mjs", "vendor/ort-wasm-simd-threaded.wasm",
   "ord.js", "kana.js", "ordanalys.js", "grammatik.js", "models/ordbok/ord.tsv.gz", "models/ordbok/kanji.tsv.gz", "vendor/kuromoji/kuromoji.js",
