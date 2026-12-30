@@ -42,6 +42,15 @@ async function findBoxes(bitmap, finder) {
   return keep;
 }
 
+// Sidan i gråskala och lagom storlek, så att läsordningen kan utgå från serierutorna
+function inOrder(bitmap, boxes) {
+  const r = Math.min(1, 1100 / Math.max(bitmap.width, bitmap.height)), w = Math.round(bitmap.width * r), h = Math.round(bitmap.height * r);
+  const px = pixels(bitmap, 0, 0, bitmap.width, bitmap.height, w, h), gray = new Uint8Array(w * h);
+  for (let i = 0; i < gray.length; i++) gray[i] = .299 * px[i * 4] + .587 * px[i * 4 + 1] + .114 * px[i * 4 + 2];
+  const small = boxes.map(b => ({ x: b.x * r, y: b.y * r, w: b.w * r, h: b.h * r, box: b }));
+  return readingOrder(small, { gray, w, h }).map(b => b.box);
+}
+
 async function readText(bitmap, b, m) {
   const pad = Math.max(4, .06 * Math.min(b.w, b.h));
   const x = Math.max(0, b.x - pad), y = Math.max(0, b.y - pad);
@@ -67,7 +76,7 @@ onmessage = async ({ data: bitmap }) => {
     postMessage({ step: "Laddar modellerna …" });
     const finder = await session("./models/bubblor.onnx");
     postMessage({ step: "Letar efter bubblor …" });
-    const boxes = readingOrder(await findBoxes(bitmap, finder)), out = [];
+    const boxes = inOrder(bitmap, await findBoxes(bitmap, finder)), out = [];
     await finder.release();   // en modell åt gången i minnet
     if (!boxes.length) return postMessage({ bubbles: [] });
     const m = await loadReader();
