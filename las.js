@@ -1,0 +1,83 @@
+// Arbetare 1: hittar bubblorna och läser texten. Avslutas efter varje sida så att minnet blir fritt.
+import * as ort from "./vendor/ort.wasm.min.mjs";
+import { OCR_FILES, stored } from "./modeller.js";
+import { overlap, readingOrder } from "./ordning.js";
+ort.env.wasm.wasmPaths = new URL("./vendor/", import.meta.url).href;
+ort.env.wasm.numThreads = 1;   // flera trådar kräver särskilda serverhuvuden
+
+// Långsammare men snålare: håll inte kvar arbetsminne och gör inga extra kopior av vikterna
+const OPTIONS = { executionProviders: ["wasm"], enableCpuMemArena: false, enableMemPattern: false, extra: { session: { disable_prepacking: "1" } } };
+
+async function session(source) {
+  const res = typeof source === "string" ? await fetch(source) : await stored(source[0]);
+  if (!res) throw new Error("Modellen saknas");
+  return ort.InferenceSession.create(new Uint8Array(await res.arrayBuffer()), OPTIONS);
+}
+async function loadReader() {
+  return {
+    encode: await session(OCR_FILES[0]),
+    decode: await session(OCR_FILES[1]),
+    chars: (await (await fetch("./models/tecken.txt")).text()).split("\n"),
+  };
+}
+function pixels(bitmap, sx, sy, sw, sh, w, h, canvasW = w, canvasH = h) {
+  const g = new OffscreenCanvas(canvasW, canvasH).getContext("2d", { willReadFrequently: true });
+  g.imageSmoothingQuality = "high";
+  g.drawImage(bitmap, sx, sy, sw, sh, 0, 0, w, h);
+  return g.getImageData(0, 0, canvasW, canvasH).data;
+}
+
+async function findBoxes(bitmap, finder) {
+  const N = 1024, W = bitmap.width, H = bitmap.height, r = N / Math.max(W, H);
+  const px = pixels(bitmap, 0, 0, W, H, Math.round(W * r), Math.round(H * r), N, N), x = new Float32Array(3 * N * N);
+  for (let i = 0; i < N * N; i++) for (let c = 0; c < 3; c++) x[c * N * N + i] = px[i * 4 + c] / 255;
+  const { data: d } = (await finder.run({ images: new ort.Tensor("float32", x, [1, 3, N, N]) })).blk;
+  const found = [];
+  for (let i = 0; i < d.length; i += 7) {
+    const score = d[i + 4] * Math.max(d[i + 5], d[i + 6]);
+    if (score > .4) found.push({ score, x: (d[i] - d[i + 2] / 2) / r, y: (d[i + 1] - d[i + 3] / 2) / r, w: d[i + 2] / r, h: d[i + 3] / r });
+  }
+  // Behåll den säkraste rutan när flera ligger på samma text
+  const keep = [];
+  for (const b of found.sort((a, b) => b.score - a.score)) if (keep.every(k => overlap(k, b) < .35)) keep.push(b);
+  return keep;
+}
+
+async function readText(bitmap, b, m) {
+  const pad = Math.max(4, .06 * Math.min(b.w, b.h));
+  const x = Math.max(0, b.x - pad), y = Math.max(0, b.y - pad);
+  const w = Math.min(bitmap.width, b.x + b.w + pad) - x, h = Math.min(bitmap.height, b.y + b.h + pad) - y;
+  const px = pixels(bitmap, x, y, w, h, 224, 224), S = 224 * 224, input = new Float32Array(3 * S);
+  for (let i = 0; i < S; i++) input[i] = input[S + i] = input[2 * S + i] = (.299 * px[i * 4] + .587 * px[i * 4 + 1] + .114 * px[i * 4 + 2]) / 127.5 - 1;
+  const hidden = Object.values(await m.encode.run({ pixel_values: new ort.Tensor("float32", input, [1, 3, 224, 224]) }))[0];
+  const START = 2, END = 3, ids = [START];
+  while (ids.length < 120) {
+    const { data, dims } = Object.values(await m.decode.run({ input_ids: new ort.Tensor("int64", BigInt64Array.from(ids, BigInt), [1, ids.length]), encoder_hidden_states: hidden }))[0];
+    const n = dims[2], from = data.length - n;
+    let best = 0;
+    for (let i = 1; i < n; i++) if (data[from + i] > data[from + best]) best = i;
+    if (best === END) break;
+    ids.push(best);
+  }
+  // De första tecknen i listan är styrtecken, till exempel [CLS]
+  return ids.slice(1).map(i => m.chars[i] ?? "").filter(c => !/^\[.+\]$/.test(c)).join("").replace(/##/g, "");
+}
+
+onmessage = async ({ data: bitmap }) => {
+  try {
+    postMessage({ step: "Laddar modellerna …" });
+    const finder = await session("./models/bubblor.onnx");
+    postMessage({ step: "Letar efter bubblor …" });
+    const boxes = readingOrder(await findBoxes(bitmap, finder)), out = [];
+    await finder.release();   // en modell åt gången i minnet
+    if (!boxes.length) return postMessage({ bubbles: [] });
+    const m = await loadReader();
+    for (const [i, b] of boxes.entries()) {
+      postMessage({ step: `Läser bubbla ${i + 1} av ${boxes.length} …` });
+      const text = await readText(bitmap, b, m);
+      if (/[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]/u.test(text))
+        out.push({ text, box: { x: b.x / bitmap.width, y: b.y / bitmap.height, w: b.w / bitmap.width, h: b.h / bitmap.height } });
+    }
+    postMessage({ bubbles: out });
+  } catch (e) { postMessage({ error: String(e?.message ?? e) }); }
+};

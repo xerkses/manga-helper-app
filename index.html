@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="sv"><head><meta charset="utf-8">
+<title>Mangahjälpen</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="ikon.png"><link rel="apple-touch-icon" href="ikon.png">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#f6c8cf,#1b1838);--ink:light-dark(#1f1b4d,#f9dfe3);--paper:light-dark(#fff7f6,#28244f);--soft:light-dark(#5a4a78,#c9b3cf);--line:light-dark(#d99aa8,#4b4580);--hit:#2b46e0;--hit-ink:#fff}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 system-ui,"Hiragino Sans","Noto Sans JP",sans-serif;overflow-x:clip}
+h1{font-size:clamp(34px,10vw,52px);line-height:1.05;font-weight:900;margin:0 0 8px}
+h2{font-size:17px;font-weight:900;margin:22px 0 6px}
+p{margin:0 0 12px}
+button,.pick{font:inherit;font-weight:700;min-height:44px;padding:9px 16px;border:2px solid var(--ink);border-radius:6px;background:none;color:var(--ink);cursor:pointer}
+.main{background:var(--hit);border-color:var(--hit);color:var(--hit-ink)}
+button:disabled{opacity:.4;cursor:default}
+:focus-visible,.pick:focus-within{outline:3px solid var(--hit);outline-offset:3px}
+input[type=file]{position:absolute;width:1px;height:1px;opacity:0}
+small{font-size:14px;color:var(--soft);display:block}
+
+#start{max-width:520px;margin:auto;padding:24px 16px 40px}
+#start svg{display:block;width:min(100%,46vh);margin:18px auto;height:auto}
+#start .pick{display:block;text-align:center;font-size:18px;padding:13px;margin-bottom:14px}
+
+#bar{display:flex;gap:10px;align-items:center;justify-content:space-between;padding:8px 12px}
+#status{font-weight:700;flex:1}
+#page{position:relative;max-width:900px;margin:auto}
+#page canvas{display:block;width:100%;height:auto}
+.bub{position:absolute;min-height:0;box-sizing:content-box;margin:-5px 0 0 -5px;padding:3px;border:2px solid var(--hit);background:rgb(43 70 224/.1);border-radius:10px}
+.bub::before{content:"";position:absolute;inset:-8px}
+.bub span{position:absolute;bottom:100%;left:100%;margin:0 0 -6px -6px;min-width:23px;height:23px;border-radius:12px;background:var(--hit);color:#fff;font-size:13px;line-height:23px;text-align:center}
+.bub[aria-pressed=true]{outline:3px solid var(--hit);background:rgb(43 70 224/.22)}
+#err{padding:12px;margin:0 12px 10px;border:2px solid var(--ink);border-radius:6px;background:var(--paper)}
+
+#sheet{position:fixed;inset:auto 0 0;max-height:60%;overflow-y:auto;overscroll-behavior:contain;background:var(--paper);border-top:3px solid var(--ink);padding:0 16px 32px}
+#nav{position:sticky;top:0;display:flex;gap:8px;align-items:center;background:var(--paper);padding:8px 0;z-index:1}
+#nav b{flex:1;text-align:center}
+#nav button{padding:6px 13px}
+.jp{font-size:25px;line-height:1.9;font-weight:700;overflow-wrap:anywhere;margin:4px 0}
+.en{font-size:21px;line-height:1.35;font-weight:700}
+textarea{width:100%;font:inherit;font-size:21px;padding:10px;border:2px solid var(--ink);border-radius:6px;background:var(--bg);color:var(--ink)}
+.row{display:flex;gap:8px;flex-wrap:wrap;margin:8px 0}
+body.open #page{margin-bottom:62vh}
+@media(min-width:900px){#sheet{inset:0 0 0 auto;width:430px;max-height:none;border-top:0;border-left:3px solid var(--ink)}#read{margin-right:430px}body.open #page{margin-bottom:0}}
+#note{padding:12px;border:2px solid var(--ink);border-radius:6px;background:var(--paper)}
+progress{width:100%;height:14px;accent-color:var(--hit)}
+#time{padding:10px 12px}
+#remove{margin-top:14px}
+</style></head><body>
+<main id="start">
+<h1>Mangahjälpen</h1>
+<p>Fota en sida, tryck på en pratbubbla och få den på engelska. Allt sker på din enhet.</p>
+<p id="note" role="alert" hidden></p>
+<svg viewBox="0 0 300 330" role="img" aria-label="En mangasida med tre rutor och pratbubblor">
+<g fill="#fff7f6" stroke="#1f1b4d" stroke-width="4"><path d="M8 8H292V120L8 146Z"/><path d="M130 146L292 131V322H130Z"/><path d="M8 157L119 147V322H8Z"/></g>
+<g fill="none" stroke="#1f1b4d" stroke-width="2"><path d="M20 20L90 60M20 45L80 72M20 72L78 85M20 100L80 98M20 128L88 110"/></g>
+<g fill="#1f1b4d"><path d="M100 131V104q0-26 26-26t26 26v22Z"/><circle cx="126" cy="56" r="24"/><path d="M100 58l-6-28 17 9 9-18 12 16 18-9 4 32q-26-20-54-2Z"/><path d="M22 322q4-62 42-62t44 62Z"/><circle cx="64" cy="228" r="27"/></g>
+<circle cx="117" cy="59" r="3" fill="#fff"/><circle cx="134" cy="59" r="3" fill="#fff"/>
+<g fill="#fff" stroke="#1f1b4d" stroke-width="3"><path d="M226 22c34 0 52 18 52 42s-18 42-52 42c-14 0-24-3-32-8l-22 6 9-18c-5-6-7-14-7-22 0-24 18-42 52-42Z"/><ellipse cx="212" cy="225" rx="58" ry="72"/></g>
+<g fill="#2b46e0" font-size="21" font-weight="900" font-family="'Hiragino Sans',sans-serif" text-anchor="middle" lang="ja"><text x="240" y="56">い</text><text x="240" y="80">く</text><text x="214" y="56">ぞ</text><text x="214" y="80">！</text><text x="228" y="196">ど</text><text x="228" y="222">こ</text><text x="228" y="248">へ</text><text x="198" y="196">？</text></g></svg>
+<div id="setup" hidden>
+<p><b>Första gången behöver modellerna laddas ned, <span id="size"></span>.</b> Använd gärna wifi. Sedan fungerar appen utan nät.</p>
+<div class="row"><button id="get" class="main">Ladda ned</button><button id="stopget" hidden>Avbryt</button></div>
+<progress id="progress" value="0" max="1" aria-label="Nedladdning" hidden></progress><small id="amount"></small>
+</div>
+<div id="ready" hidden>
+<label class="pick main">Fota eller välj en sida<input type="file" id="file" accept="image/*"></label>
+<small>Bilden lämnar aldrig enheten och sparas inte. Den försvinner när du tar bort sidan eller stänger appen.</small>
+<button id="remove">Ta bort modellerna</button>
+</div>
+</main>
+<main id="read" hidden>
+<div id="bar"><span id="status" role="status"></span><button id="clear">Ta bort sidan</button></div>
+<div id="err" role="alert" hidden><p></p><button id="again">Försök igen</button></div>
+<div id="page"></div>
+<small id="time"></small>
+</main>
+<section id="sheet" aria-label="Översättning" hidden></section>
+<script type="module" src="app.js"></script>
+</body></html>
