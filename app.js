@@ -1,6 +1,6 @@
-import { download, filesFor, missingFiles, removeModels } from "./modeller.js";
+import { download, missingFiles, removeModels, removeOld } from "./modeller.js";
 const $ = id => document.getElementById(id);
-let engine = "cpu", page = null, bubbles = [], current = -1;
+let page = null, bubbles = [], current = -1;
 let reader = null, translator = null, nextId = 0, loading = null;
 const waiting = new Map();   // översättningar som är på gång, id -> bubbla
 
@@ -21,22 +21,17 @@ function reportCrash() {
 function note(text) { $("note").textContent = text; $("note").hidden = !text; }
 
 // ---- Start och nedladdning ----
-async function chooseEngine() {
-  if (new URLSearchParams(location.search).has("cpu")) return "cpu";
-  const adapter = await navigator.gpu?.requestAdapter().catch(() => null);
-  return adapter?.features.has("shader-f16") ? "gpu" : "cpu";
-}
 async function start() {
   reportCrash();
-  engine = await chooseEngine();
   if (!("caches" in self)) return note("Appen måste öppnas via https för att kunna spara modellerna.");
   await navigator.serviceWorker?.register("sw.js").catch(() => note("Appen kunde inte sparas för att fungera utan nät."));
+  await removeOld();
   await showSetup();
 }
 const sum = files => files.reduce((n, f) => n + f[1], 0);
 const mb = bytes => Math.round(bytes / 1e6) + " MB";
 async function showSetup() {
-  const missing = await missingFiles(engine);
+  const missing = await missingFiles();
   $("setup").hidden = !missing.length;
   $("ready").hidden = !!missing.length;
   $("size").textContent = mb(sum(missing));
@@ -46,11 +41,12 @@ $("get").onclick = async () => {
   $("get").disabled = true; $("stopget").hidden = $("progress").hidden = false; note("");
   $("stopget").onclick = () => ctl.abort();
   try {
-    const missing = await missingFiles(engine), total = sum(missing);
+    const missing = await missingFiles(), total = sum(missing);
     let got = 0;
     await navigator.storage?.persist?.();
     await download(missing, n => { got += n; $("progress").value = got / total; $("amount").textContent = `${mb(got)} av ${mb(total)}`; }, ctl.signal);
-    await navigator.serviceWorker?.ready;   // appen själv ska också vara sparad innan vi säger att det är klart
+    $("amount").textContent = "Sparar appen på telefonen …";
+    if (!await appSaved()) note("Modellerna är klara och appen går att använda, men den är inte sparad för att starta utan nät än. Öppna den en gång till med nätet på.");
   } catch (e) {
     note(ctl.signal.aborted ? "Nedladdningen avbröts. Färdiga filer är kvar."
       : e?.name === "QuotaExceededError" ? "Det finns inte plats nog på telefonen."
@@ -59,6 +55,11 @@ $("get").onclick = async () => {
   $("get").disabled = false; $("stopget").hidden = $("progress").hidden = true; $("amount").textContent = "";
   await showSetup();
 };
+// Appen själv sparas av sw.js. Går det fel blir "ready" aldrig klart, så vi väntar högst 20 sekunder.
+const appSaved = () => Promise.race([
+  navigator.serviceWorker ? navigator.serviceWorker.ready.then(() => true) : false,
+  new Promise(done => setTimeout(done, 20000, false)),
+]);
 $("remove").onclick = async () => { stopTranslator(); await removeModels(); await showSetup(); };
 
 // ---- Läs sidan ----
@@ -103,7 +104,8 @@ async function readPage() {
     if (!bubbles.length) return showError("Jag hittade ingen japansk text. Prova en rakare och skarpare bild.");
     $("status").textContent = `${bubbles.length} bubblor. Tryck på en, börja med 1.`;
     $("time").textContent = `Sidan lästes på ${seconds(began)}.`;
-    askTranslator({});   // ladda översättaren i förväg
+    // Ladda översättaren i förväg, men låt telefonen hinna lämna tillbaka läsarens minne först
+    setTimeout(() => { if (page && !reader && !translator) askTranslator({}); }, 2000);
   };
   const bitmap = await createImageBitmap(page);
   if (reader === worker) worker.postMessage(bitmap, [bitmap]); else bitmap.close();
@@ -139,13 +141,17 @@ function askTranslator(message) {
     worker.onmessage = ({ data }) => {
       if (translator !== worker) return;
       if (data.error) { console.warn(data.error); return fail("Översättningen misslyckades. Försök igen."); }
-      if (loading) { $("time").textContent += ` Översättaren startade på ${seconds(loading)} (${engine === "gpu" ? "grafikprocessor" : "vanlig processor"}).`; loading = null; }
+      if (loading) { $("time").textContent += ` Översättaren startade på ${seconds(loading)}.`; loading = null; }
       const b = waiting.get(data.id);
+      if (data.partial !== undefined) {
+        if (b?.id === data.id) { b.english = data.partial; render(); }
+        return;
+      }
       if (b) { waiting.delete(data.id); if (b.id === data.id) { b.state = "done"; b.english = data.english; render(); } }
       if (!waiting.size) mark(null);
     };
   }
-  translator.postMessage({ ...message, engine });
+  translator.postMessage(message);
 }
 function stopTranslator() { translator?.terminate(); translator = null; loading = null; waiting.clear(); mark(null); }
 function translate(b) {
@@ -193,7 +199,10 @@ function render() {
   } else {
     out.push(el("p", { lang: "ja", className: "jp", textContent: b.text }));
     if (b.edited) out.push(el("small", { textContent: "Rättad av dig." }));
-    if (b.state === "loading") out.push(el("p", { textContent: loading ? "Startar översättaren …" : "Översätter …" }));
+    if (b.state === "loading") {
+      if (b.english) out.push(el("p", { lang: "en", className: "en", textContent: b.english }));
+      out.push(el("p", { textContent: loading ? "Startar översättaren …" : "Översätter …" }));
+    }
     if (b.state === "error") out.push(el("p", { textContent: b.error }), el("div", { className: "row" }, el("button", { textContent: "Försök igen", onclick: () => translate(b) })));
     if (b.state === "done") out.push(el("h2", { textContent: "Ungefär på engelska" }), el("p", { lang: "en", className: "en", textContent: b.english || "Översättningen blev tom." }));
     out.push(el("div", { className: "row" }, el("button", { textContent: "Rätta texten", onclick: () => { b.editing = true; render(); $("edit").focus(); } })));

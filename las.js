@@ -9,8 +9,7 @@ ort.env.wasm.numThreads = 1;   // flera trådar kräver särskilda serverhuvuden
 const OPTIONS = { executionProviders: ["wasm"], enableCpuMemArena: false, enableMemPattern: false, extra: { session: { disable_prepacking: "1" } } };
 
 async function session(source) {
-  const res = typeof source === "string" ? await fetch(source) : await stored(source[0]);
-  if (!res) throw new Error("Modellen saknas");
+  const res = typeof source === "string" ? await fetch(source) : await stored([source]);
   return ort.InferenceSession.create(new Uint8Array(await res.arrayBuffer()), OPTIONS);
 }
 async function loadReader() {
