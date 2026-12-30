@@ -1,6 +1,8 @@
 import { download, missingFiles, removeModels, removeOld } from "./modeller.js";
+import { latin, script, sounds } from "./kana.js";
 const $ = id => document.getElementById(id);
 let page = null, bubbles = [], current = -1;
+let analyser = null, analysing = null, kanji = {};
 let reader = null, translator = null, nextId = 0, loading = null;
 const waiting = new Map();   // översättningar som är på gång, id -> bubbla
 
@@ -87,7 +89,7 @@ async function loadPage(file) {
   } finally { URL.revokeObjectURL(url); }
 }
 async function readPage() {
-  stopTranslator();   // bara en tung modell i minnet åt gången
+  stopAnalyser(); stopTranslator();   // bara en tung modell i minnet åt gången
   $("err").hidden = true;
   const began = performance.now(), worker = reader = new Worker("las.js", { type: "module" });
   const finish = () => { worker.terminate(); if (reader === worker) reader = null; mark(null); };
@@ -104,8 +106,8 @@ async function readPage() {
     if (!bubbles.length) return showError("Jag hittade ingen japansk text. Prova en rakare och skarpare bild.");
     $("status").textContent = `${bubbles.length} bubblor. Tryck på en, börja med 1.`;
     $("time").textContent = `Sidan lästes på ${seconds(began)}.`;
-    // Ladda översättaren i förväg, men låt telefonen hinna lämna tillbaka läsarens minne först
-    setTimeout(() => { if (page && !reader && !translator) askTranslator({}); }, 2000);
+    // Först orden, sedan översättaren: en sak åt gången i minnet
+    analyse(bubbles).then(() => setTimeout(() => { if (page && !reader && !analyser && !translator) askTranslator({}); }, 1000));
   };
   const bitmap = await createImageBitmap(page);
   if (reader === worker) worker.postMessage(bitmap, [bitmap]); else bitmap.close();
@@ -122,6 +124,92 @@ function drawBubbles() {
     for (const [css, v] of [["left", b.box.x], ["top", b.box.y], ["width", b.box.w], ["height", b.box.h]]) button.style[css] = v * 100 + "%";
     $("page").append(button);
   });
+}
+
+// ---- Ord för ord ----
+function analyse(list) {
+  stopAnalyser();
+  const worker = analyser = new Worker("ord.js", { type: "module" });
+  mark("slå upp orden");
+  for (const b of list) { b.words = null; b.wordsNode = null; }
+  render();
+  return analysing = new Promise(done => {
+    const finish = data => {
+      worker.terminate();
+      if (analyser === worker) {
+        analyser = analysing = null; mark(null);
+        if (data?.error) console.warn(data.error);
+        Object.assign(kanji, data?.kanji);
+        list.forEach((b, i) => { b.wordsNode = null; b.words = data?.words?.[i] ?? "error"; });
+        render();
+      }
+      done();
+    };
+    worker.onerror = () => finish();
+    worker.onmessage = ({ data }) => finish(data);
+    worker.stop = done;
+    worker.postMessage(list.map(b => b.text));
+  });
+}
+function stopAnalyser() { analyser?.terminate(); analyser?.stop(); analyser = analysing = null; }
+
+// Färgar kanji, hiragana och katakana var för sig
+const colored = text => (text.match(/[\u3400-\u9fff々]+|[\u3041-\u309f]+|[\u30a1-\u30ff]+|[^\u3400-\u9fff々\u3041-\u309f\u30a1-\u30ff]+/g) ?? []).map(t => el("span", { className: script(t[0]), textContent: t }));
+const rubyText = parts => parts.flatMap(([text, reading]) => reading ? [el("ruby", {}, ...colored(text), el("rt", { textContent: reading }))] : colored(text));
+const NAMES = { kanji: "Kanji", hiragana: "Hiragana", katakana: "Katakana" };
+const legend = () => el("p", { className: "legend" }, ...Object.entries(NAMES).map(([type, name]) => el("span", { className: type, textContent: name })));
+
+// En ruta per tecken: tecknet, hur det låter och vilken sort det är
+function signs(w) {
+  const tile = (text, type, sound, note) => el("li", {}, el("b", { lang: "ja", className: type, textContent: text }), el("span", { textContent: sound || "–" }), el("small", { textContent: note ?? NAMES[type] }));
+  const particle = w.kind === "partikel" && w.text.length === 1 && w.reading !== w.text ? latin(w.reading) : null;   // は läses wa
+  return el("ul", { className: "signs" }, ...w.ruby.flatMap(([text, reading]) => reading ? [tile(text, "kanji", latin(reading))]
+    : sounds(text).filter(s => script(s.text[0])).map(s => tile(s.text, script(s.text[0]), particle ?? s.sound, s.note && `${NAMES[script(s.text[0])]}, ${s.note}`))));
+}
+
+// Uppläsning med enhetens egen röst. Röster som skickar texten till en server används inte.
+function speak(text) {
+  const synth = window.speechSynthesis, voices = synth?.getVoices() ?? [];
+  const voice = voices.find(v => /^ja\b/i.test(v.lang) && v.localService);
+  // iPhone kan ge en tom lista första gången, men dess röster finns alltid på enheten
+  if (!synth || !voice && (voices.length || !/Apple/.test(navigator.vendor))) return false;
+  synth.cancel();
+  const say = new SpeechSynthesisUtterance(text);
+  say.lang = "ja-JP"; say.rate = .8;
+  if (voice) say.voice = voice;
+  synth.speak(say);
+  return true;
+}
+function listenButton(text, label) {
+  const button = el("button", { className: "listen", textContent: "Lyssna", onclick: () => {
+    if (!speak(text)) button.replaceWith(el("small", { textContent: "Enheten saknar en egen japansk röst." }));
+  } });
+  button.setAttribute("aria-label", label);
+  return button;
+}
+window.speechSynthesis?.getVoices();
+function wordList(b) {
+  if (b.words === "error") return el("div", {}, el("p", { textContent: "Orden kunde inte slås upp." }), el("button", { textContent: "Försök igen", onclick: () => { stopTranslator(); analyse([b]); } }));
+  if (!b.words) return el("p", { textContent: "Slår upp orden …" });
+  return el("ol", { className: "words" }, ...b.words.filter(w => w.text).map(wordCard));
+}
+function wordCard(w) {
+  const head = el("p", { className: "word" }, el("span", { lang: "ja" }, ...colored(w.text)), " ", el("small", { textContent: w.kind }));
+  const said = el("p", { className: "yomi" }, el("span", { lang: "ja", textContent: w.reading }), " ", el("b", { textContent: latin(w.reading) }), listenButton(w.reading, `Lyssna på ${w.text}`));
+  const out = [head, said, signs(w)];
+  if (w.base) out.push(el("p", { className: "from" }, "Grundform: ", el("span", { lang: "ja", textContent: w.base + (w.baseReading ? `（${w.baseReading}）` : "") })));
+  const meanings = w.meanings.map(m => el("li", { lang: m.sv ? "sv" : "en" }, m.text, ...(m.tags.length ? [" ", el("small", { lang: "sv", textContent: m.tags.join(", ") })] : [])));
+  if (!meanings.length) out.push(el("p", { textContent: "Finns inte i ordlistan. Det kan vara ett namn, ett ljud eller ett läsfel." }));
+  else out.push(el("ul", { className: meanings.length > 1 ? "" : "one" }, ...meanings.slice(0, 3)));
+  if (meanings.length > 3) out.push(el("details", {}, el("summary", { textContent: "Fler betydelser" }), el("ul", {}, ...meanings.slice(3))));
+  if (w.endings.length) out.push(el("dl", {}, ...w.endings.flatMap(([text, meaning, base]) => [el("dt", { lang: "ja", textContent: text + (base ? `（${base}）` : "") }), el("dd", { textContent: meaning })])));
+  const known = w.kanji.filter(c => kanji[c]);
+  if (known.length) out.push(el("details", {}, el("summary", {}, "Kanji: ", el("span", { lang: "ja", textContent: known.join(" ") })), ...known.map(c => el("div", { className: "about" },
+    el("b", { lang: "ja", textContent: c }),
+    el("div", {}, el("span", { lang: "en", textContent: kanji[c].meaning }),
+      ...(kanji[c].on ? [el("small", {}, "Kinesisk läsning: ", el("span", { lang: "ja", textContent: kanji[c].on }))] : []),
+      ...(kanji[c].kun ? [el("small", {}, "Japansk läsning: ", el("span", { lang: "ja", textContent: kanji[c].kun }))] : []))))));
+  return el("li", {}, ...out);
 }
 
 // ---- Översätt ----
@@ -144,7 +232,7 @@ function askTranslator(message) {
       if (loading) { $("time").textContent += ` Översättaren startade på ${seconds(loading)}.`; loading = null; }
       const b = waiting.get(data.id);
       if (data.partial !== undefined) {
-        if (b?.id === data.id) { b.english = data.partial; render(); }
+        if (b?.id === data.id) { b.english = data.partial; showEnglish(b); }
         return;
       }
       if (b) { waiting.delete(data.id); if (b.id === data.id) { b.state = "done"; b.english = data.english; render(); } }
@@ -153,12 +241,26 @@ function askTranslator(message) {
   }
   translator.postMessage(message);
 }
+// Orden kommer ett i taget. Byt bara ut den texten, så att panelen inte hoppar medan man läser.
+function showEnglish(b) {
+  const node = document.querySelector("#sheet .en");
+  if (node && bubbles[current] === b) node.textContent = b.english; else render();
+}
 function stopTranslator() { translator?.terminate(); translator = null; loading = null; waiting.clear(); mark(null); }
+function restartUnfinished(except) {
+  const others = [...waiting.values()].filter(b => b !== except);
+  stopTranslator();
+  for (const b of others) b.state = "new";
+}
 function translate(b) {
   b.id = ++nextId; b.state = "loading"; b.english = "";
   waiting.set(b.id, b);
-  if (translator && !loading) mark("översätta");
-  askTranslator({ id: b.id, text: b.text });
+  const id = b.id, ask = () => {
+    if (b.id !== id || b.state !== "loading" || !waiting.has(id)) return;
+    if (translator && !loading) mark("översätta");
+    askTranslator({ id, text: b.text });
+  };
+  if (analysing) analysing.then(ask); else ask();
   render();
 }
 
@@ -182,7 +284,7 @@ function render() {
     el("button", { textContent: "Förra", disabled: current === 0, onclick: () => select(current - 1) }),
     el("b", { textContent: `${current + 1} av ${bubbles.length}` }),
     el("button", { textContent: "Nästa", disabled: current === bubbles.length - 1, onclick: () => select(current + 1) }),
-    el("button", { textContent: "Stäng", onclick: () => { current = -1; drawBubbles(); render(); } }))];
+    el("button", { textContent: "Stäng", onclick: () => { window.speechSynthesis?.cancel(); current = -1; drawBubbles(); render(); } }))];
   if (b.editing) {
     const box = el("textarea", { id: "edit", lang: "ja", rows: 3, value: b.text, bubble: b });
     box.setAttribute("aria-label", "Rätta den japanska texten");
@@ -193,11 +295,12 @@ function render() {
         b.editing = false; box.bubble = null;
         if (text === b.text) return render();
         b.text = text; b.edited = true;
-        drawBubbles(); translate(b);
+        // Ordanalysen behöver minnet, så översättaren startas om efteråt
+        drawBubbles(); restartUnfinished(b); analyse([b]); translate(b);
       } }),
       el("button", { textContent: "Ångra", onclick: () => { b.editing = false; box.bubble = null; render(); } })));
   } else {
-    out.push(el("p", { lang: "ja", className: "jp", textContent: b.text }));
+    out.push(el("p", { lang: "ja", className: "jp" }, ...(Array.isArray(b.words) ? b.words.flatMap(w => rubyText(w.ruby)) : [b.text])), el("div", { className: "row" }, listenButton(b.text, "Lyssna på hela repliken")), legend());
     if (b.edited) out.push(el("small", { textContent: "Rättad av dig." }));
     if (b.state === "loading") {
       if (b.english) out.push(el("p", { lang: "en", className: "en", textContent: b.english }));
@@ -205,15 +308,19 @@ function render() {
     }
     if (b.state === "error") out.push(el("p", { textContent: b.error }), el("div", { className: "row" }, el("button", { textContent: "Försök igen", onclick: () => translate(b) })));
     if (b.state === "done") out.push(el("h2", { textContent: "Ungefär på engelska" }), el("p", { lang: "en", className: "en", textContent: b.english || "Översättningen blev tom." }));
+    out.push(el("h2", { textContent: "Ord för ord" }), b.wordsNode ??= wordList(b));
     out.push(el("div", { className: "row" }, el("button", { textContent: "Rätta texten", onclick: () => { b.editing = true; render(); $("edit").focus(); } })));
   }
+  const top = sheet.scrollTop;
   sheet.replaceChildren(...out);
+  sheet.scrollTop = top;
 }
 
 $("clear").onclick = () => {
+  window.speechSynthesis?.cancel();
   reader?.terminate(); reader = null;
-  stopTranslator();
-  bubbles = []; current = -1;
+  stopTranslator(); stopAnalyser(); mark(null);
+  bubbles = []; kanji = {}; current = -1;
   if (page) page.width = page.height = 0;   // släpper bildminnet direkt
   page = null;
   $("page").replaceChildren(); $("err").hidden = true; $("time").textContent = ""; render();

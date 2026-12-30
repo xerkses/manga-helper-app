@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 180 180">
+<!-- Källan till ikon.png: samma figur som på startsidan. Rita om den i 512 x 512. -->
+<rect width="180" height="180" fill="#f6c8cf"/>
+<g transform="translate(-107 9) scale(1.35)">
+<g fill="#1f1b4d"><path d="M100 140V104q0-26 26-26t26 26v36Z"/><circle cx="126" cy="56" r="24"/><path d="M100 58l-6-28 17 9 9-18 12 16 18-9 4 32q-26-20-54-2Z"/></g>
+<circle cx="119" cy="59" r="3.4" fill="#fff"/><circle cx="136" cy="59" r="3.4" fill="#fff"/></g>
+<g transform="translate(22 1) scale(.86)"><path d="M132 14c26 0 40 15 40 37s-14 37-40 37c-7 0-12-1-17-3l-14 9 5-16c-9-7-13-16-13-27 0-22 13-37 39-37Z" fill="#fff" stroke="#1f1b4d" stroke-width="5" stroke-linejoin="round"/>
+<text x="133" y="69" font-size="50" font-weight="900" text-anchor="middle" fill="#2b46e0" font-family="'Noto Sans CJK JP','Noto Sans JP','IPAGothic',sans-serif" lang="ja">あ</text></g>
+</svg>
