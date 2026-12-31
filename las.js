@@ -26,6 +26,8 @@ function pixels(bitmap, sx, sy, sw, sh, w, h, canvasW = w, canvasH = h) {
   return g.getImageData(0, 0, canvasW, canvasH).data;
 }
 
+const brightness = (px, i) => .299 * px[i * 4] + .587 * px[i * 4 + 1] + .114 * px[i * 4 + 2];
+
 async function findBoxes(bitmap, finder) {
   const N = 1024, W = bitmap.width, H = bitmap.height, r = N / Math.max(W, H);
   const px = pixels(bitmap, 0, 0, W, H, Math.round(W * r), Math.round(H * r), N, N), x = new Float32Array(3 * N * N);
@@ -34,7 +36,9 @@ async function findBoxes(bitmap, finder) {
   const found = [];
   for (let i = 0; i < d.length; i += 7) {
     const score = d[i + 4] * Math.max(d[i + 5], d[i + 6]);
-    if (score > .4) found.push({ score, x: (d[i] - d[i + 2] / 2) / r, y: (d[i + 1] - d[i + 3] / 2) / r, w: d[i + 2] / r, h: d[i + 3] / r });
+    if (score <= .4) continue;
+    const [centerX, centerY, w, h] = d.subarray(i, i + 4);
+    found.push({ score, x: (centerX - w / 2) / r, y: (centerY - h / 2) / r, w: w / r, h: h / r });
   }
   // Behåll den säkraste rutan när flera ligger på samma text
   const keep = [];
@@ -46,7 +50,7 @@ async function findBoxes(bitmap, finder) {
 function inOrder(bitmap, boxes) {
   const r = Math.min(1, 1100 / Math.max(bitmap.width, bitmap.height)), w = Math.round(bitmap.width * r), h = Math.round(bitmap.height * r);
   const px = pixels(bitmap, 0, 0, bitmap.width, bitmap.height, w, h), gray = new Uint8Array(w * h);
-  for (let i = 0; i < gray.length; i++) gray[i] = .299 * px[i * 4] + .587 * px[i * 4 + 1] + .114 * px[i * 4 + 2];
+  for (let i = 0; i < gray.length; i++) gray[i] = brightness(px, i);
   const small = boxes.map(b => ({ x: b.x * r, y: b.y * r, w: b.w * r, h: b.h * r, box: b }));
   return readingOrder(small, { gray, w, h }).map(b => b.box);
 }
@@ -56,11 +60,12 @@ async function readText(bitmap, b, m) {
   const x = Math.max(0, b.x - pad), y = Math.max(0, b.y - pad);
   const w = Math.min(bitmap.width, b.x + b.w + pad) - x, h = Math.min(bitmap.height, b.y + b.h + pad) - y;
   const px = pixels(bitmap, x, y, w, h, 224, 224), S = 224 * 224, input = new Float32Array(3 * S);
-  for (let i = 0; i < S; i++) input[i] = input[S + i] = input[2 * S + i] = (.299 * px[i * 4] + .587 * px[i * 4 + 1] + .114 * px[i * 4 + 2]) / 127.5 - 1;
+  for (let i = 0; i < S; i++) input[i] = input[S + i] = input[2 * S + i] = brightness(px, i) / 127.5 - 1;
   const hidden = Object.values(await m.encode.run({ pixel_values: new ort.Tensor("float32", input, [1, 3, 224, 224]) }))[0];
   const START = 2, END = 3, ids = [START];
   while (ids.length < 120) {
-    const { data, dims } = Object.values(await m.decode.run({ input_ids: new ort.Tensor("int64", BigInt64Array.from(ids, BigInt), [1, ids.length]), encoder_hidden_states: hidden }))[0];
+    const input_ids = new ort.Tensor("int64", BigInt64Array.from(ids, BigInt), [1, ids.length]);
+    const { data, dims } = Object.values(await m.decode.run({ input_ids, encoder_hidden_states: hidden }))[0];
     const n = dims[2], from = data.length - n;
     let best = 0;
     for (let i = 1; i < n; i++) if (data[from + i] > data[from + best]) best = i;
@@ -83,8 +88,8 @@ onmessage = async ({ data: bitmap }) => {
     for (const [i, b] of boxes.entries()) {
       postMessage({ step: `Läser bubbla ${i + 1} av ${boxes.length} …` });
       const text = await readText(bitmap, b, m);
-      if (/[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]/u.test(text))
-        out.push({ text, box: { x: b.x / bitmap.width, y: b.y / bitmap.height, w: b.w / bitmap.width, h: b.h / bitmap.height } });
+      const box = { x: b.x / bitmap.width, y: b.y / bitmap.height, w: b.w / bitmap.width, h: b.h / bitmap.height };   // andelar av bilden
+      if (/[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]/u.test(text)) out.push({ text, box });
     }
     postMessage({ bubbles: out });
   } catch (e) { postMessage({ error: String(e?.message ?? e) }); }

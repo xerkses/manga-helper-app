@@ -1,0 +1,65 @@
+# Mangahjälpen: AGENTS.md
+
+Webbapp för mobilen som hjälper en nybörjare att läsa japansk manga: fota en sida, tryck på en pratbubbla, få uttal, varje ord förklarat och en ungefärlig engelsk översättning. Användaren kan lite japanska och har en iPhone.
+
+## Håll filen i synk (gäller alltid)
+
+Ändras koden så att något här inte längre stämmer ska den här filen ändras **i samma commit**: filer, flöde, modeller, regler eller kända problem. Detsamma gäller `README.md`. Kontrollera båda före varje commit. Filen ska beskriva det som finns, inte planer.
+
+## Krav från användaren
+
+- **Allt ska fungera utan nät** efter första nedladdningen, och utan Claude eller någon annan tjänst.
+- **Bilder och text lämnar aldrig enheten.** Bilden finns bara i minnet och släpps när sidan tas bort. Ingen analys, inga API-nycklar.
+- **Språk:** gränssnitt, partiklar, böjningar och småord förklaras på svenska. Översättning, ord och kanji är på engelska.
+- Läsordning: rad för rad, höger till vänster.
+- Användaren ska kunna rätta texten om den lästs fel.
+- **Checka in och pusha bara när användaren ber om det.** Allt på `main` publiceras direkt på webben.
+- Repot är öppet. Lägg aldrig in användarens foton eller mangasidor, inte heller som testdata.
+- Commit-meddelanden på svenska.
+
+## Enkel kod
+
+- **Koden ska alltid vara lättläst och enkelt uppbyggd (keep it simple, stupid).** Raka funktioner och tydliga namn före abstraktioner och smarta knep.
+- **Inga onödiga ramverk eller bibliotek.** Men bygg inte heller något svårbegripligt själv bara för att slippa ett. Blir den egna lösningen svårare att förstå än ramverket, föreslå ramverket för användaren.
+- Funktioner gör en sak. Håll rader under 160 tecken och dela en fil som börjar göra flera saker.
+- Kommentera varför, på svenska.
+
+## Håll användaren uppdaterad
+
+- Berätta i svaret vilka tekniska lösningar som valts och varför, **kortfattat**: en eller två meningar per val, på vanlig svenska.
+- För in valet under **Teknikval** i `README.md` i samma commit.
+
+## Köra och publicera
+
+- Inget byggsteg och inga beroenden att installera: statiska filer och ES-moduler.
+- Lokalt: `python3 -m http.server` och öppna `http://localhost:8000`.
+- GitHub Pages publicerar `main` på https://xerkses.github.io/manga-helper-app/ inom några minuter.
+- Repot har inga tester. Kontrollera i Chromium i mobilstorlek, även med nätet avstängt efter nedladdningen. Det säger inget säkert om minne, röst eller hemskärm på iPhone.
+
+## Flödet
+
+1. `modeller.js` laddar ned modellerna till cachen `mangahjalpen-modeller-1`, i bitar om 32 MB.
+2. `las.js` hittar textrutor, låter `ordning.js` ordna dem och läser texten.
+3. `ord.js` delar upp alla repliker i ord och slår upp dem.
+4. `oversatt.js` laddas i förväg och översätter en replik när användaren trycker på bubblan. Orden visas allt eftersom.
+5. Rättas en text stoppas översättaren, orden görs om för den repliken och översättaren startas igen.
+
+Vad varje fil gör, teknikvalen, licenserna och hur modellerna är ändrade står i `README.md`. Håll tabellerna där aktuella.
+
+## Regler för koden
+
+- **Minnet är trångt på iPhone.** Appen har kraschat av det. Bara en tung arbetare i taget: avsluta den förra innan nästa startas. Allt sådant går genom `arbetare.js`.
+- **Vid varje ändring av en fil i `FILES`: höj numret i `CACHE` i `sw.js`.** Annars får installerade appar inte ändringen. Nya filer ska in i `FILES`.
+- **Ändras innehållet i en fil i `models/` eller `vendor/` ska den få ett nytt namn.** `sw.js` återanvänder dem från förra versionen.
+- Modellernas storlekar i `modeller.js` måste stämma på byten, annars avbryts nedladdningen. Adresserna till Hugging Face pekar på en fast version.
+- Ändras översättarens eller läsmodellens filer måste användaren ladda ned dem igen. Undvik det, och säg till i förväg.
+- `localStorage` får bara innehålla vilket steg som pågick (`steg`), för att kunna berätta om en krasch. Aldrig innehåll.
+- Uppläsning får bara använda röster med `localService`, eller Apples egna.
+- Texter i appen är korta och på vanlig svenska.
+
+## Kända problem
+
+- **Ikonen på hemskärmen visas som ett M på användarens iPhone.** Orsaken är inte klarlagd. Fast bild i 180×180 med `apple-touch-icon` hjälpte inte. iPhone byter normalt inte ikon på en app som redan är tillagd.
+- Översättningen är ungefärlig och kan bli fel på talspråk. Ordlistans första betydelse är inte alltid den rätta.
+- Läsordningen kan bli fel på sidor utan tydliga ramar.
+- Uppläsningen är inte bekräftad på iPhone.

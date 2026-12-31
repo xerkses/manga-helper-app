@@ -1,6 +1,8 @@
 // Arbetare 3: delar upp replikerna i ord och slår upp dem. Avslutas direkt efteråt, så att minnet blir fritt.
 import "./vendor/kuromoji/kuromoji.js";
-import { explain, group, hiragana, readLine, tokens, wantedForms } from "./ordanalys.js";
+import { hiragana } from "./kana.js";
+import { explain, groupTokens, splitText, wantedForms } from "./ordanalys.js";
+import { readLine } from "./ordbok.js";
 
 const tokenizer = () => new Promise((done, fail) =>
   self.kuromoji.builder({ dicPath: "vendor/kuromoji/" }).build((error, t) => error ? fail(error) : done(t)));
@@ -22,7 +24,7 @@ async function eachLine(url, use) {
 
 onmessage = async ({ data: texts }) => {
   try {
-    const t = await tokenizer(), groups = texts.map(text => group(tokens(text, t)));
+    const t = await tokenizer(), groups = texts.map(text => groupTokens(splitText(text, t)));
     const wanted = wantedForms(groups), found = new Map();
     await eachLine("models/ordbok/ord.tsv.gz", line => readLine(line, wanted, found));
     const words = groups.map(g => explain(g, found));

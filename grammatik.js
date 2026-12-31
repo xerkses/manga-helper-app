@@ -191,4 +191,8 @@ export const SMALL = {
   "様": ["tillägg", "Mycket artigt efter namn."],
 };
 
-export const KINDS = { "名詞": "substantiv", "動詞": "verb", "形容詞": "adjektiv", "副詞": "adverb", "連体詞": "bestämningsord", "接続詞": "bindeord", "感動詞": "utrop", "助詞": "partikel", "助動詞": "hjälpord", "接頭詞": "förled", "フィラー": "utfyllnadsord" };
+export const KINDS = {
+  "名詞": "substantiv", "動詞": "verb", "形容詞": "adjektiv", "副詞": "adverb",
+  "連体詞": "bestämningsord", "接続詞": "bindeord", "感動詞": "utrop",
+  "助詞": "partikel", "助動詞": "hjälpord", "接頭詞": "förled", "フィラー": "utfyllnadsord",
+};
