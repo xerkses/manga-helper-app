@@ -301,10 +301,31 @@ dialog button {
   font-weight: 700;
   flex: 1;
 }
-#page {
-  position: relative;
+#frame {
   max-width: 900px;
   margin: auto;
+}
+#frame.moving {
+  overflow: hidden;
+}
+#page {
+  position: relative;
+}
+/* Sidorna bredvid syns bara medan man bläddrar */
+#page .next,
+#page .previous {
+  display: none;
+  position: absolute;
+  top: 0;
+}
+#page .next {
+  right: 100%;
+}
+#page .previous {
+  left: 100%;
+}
+#frame.moving canvas {
+  display: block;
 }
 #page canvas {
   display: block;

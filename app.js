@@ -7,11 +7,14 @@ import { showLibrary } from "./hylla.js";
 import { download, missingFiles, removeModels, removeOld } from "./modeller.js";
 import { legend, sentence, wordList } from "./ordkort.js";
 import { listenButton, stopSpeaking } from "./rost.js";
-import { loadPdfPage, loadPhoto, makeCover } from "./sida.js";
+import { loadPhoto, makeCover } from "./sida.js";
 import { showSkins } from "./skin.js";
+import { drag, placeBeside, removeBeside, showCanvas, slideBack, slideTo } from "./blad.js";
+import { getPage, keepOnly, prepareAround } from "./forbered.js";
 import { watchSwipes } from "./svep.js";
 
 let page = null;       // bilden, som canvas
+let turning = false;   // sant medan en sida i PDF:en byts
 let pdf = null;        // { file, number, pages, id } när sidan kommer från en PDF. id finns om den är sparad i bokhyllan
 let bubbles = [];      // { text, box, words, state, english, ... }
 let current = -1;      // vald bubbla, -1 om ingen
@@ -151,7 +154,7 @@ onPick("photo", async file => {
 });
 function showPage(canvas) {
   page = canvas;
-  $("page").replaceChildren(page);
+  showCanvas(page);
   $("start").hidden = true;
   $("read").hidden = false;
 }
@@ -165,39 +168,53 @@ async function openPdf(opened) {
   await turnTo(pdf.number);
 }
 async function turnTo(number) {
-  const mine = pdf, forward = number > pdf.number, turned = number !== pdf.number;
-  $("page").style.minHeight = $("page").offsetHeight + "px";   // håller kvar knapparna under sidan medan den byts
-  forgetPage();
-  $("status").textContent = "Öppnar sidan …";
-  for (const control of $("pdf").querySelectorAll("button, input")) control.disabled = true;
+  if (turning) return;
+  turning = true;
+  const mine = pdf, side = number > pdf.number ? "next" : "previous", turned = number !== pdf.number;
+  forgetText();
+  $("status").textContent = "Svep till rätt sida och tryck på Läs sidan.";
+  // En förberedd sida visas direkt. Visa bara att man måste vänta om det tar tid, annars blinkar det.
+  let back = null;   // klart när en halvdragen sida har glidit tillbaka
+  const showWaiting = () => {
+    if (pdf !== mine) return;
+    $("status").textContent = "Öppnar sidan …";
+    for (const control of $("pdf").querySelectorAll("button, input")) control.disabled = true;
+    if (turned) back = slideBack();
+  };
+  const waiting = setTimeout(showWaiting, 100);
+  if (!turned) showWaiting();   // boken öppnas, så det finns ingen sida att visa än
   try {
-    const { canvas, pages } = await loadPdfPage(pdf.file, number);
+    const { canvas, pages } = await getPage(pdf.file, number);
+    clearTimeout(waiting);
+    await back;
+    if (pdf === mine && turned) await slideTo(canvas, side);
     if (pdf !== mine) return;   // PDF:en stängdes under tiden
     Object.assign(pdf, { number, pages });
     showPage(canvas);
-    $("page").style.minHeight = "";
-    if (turned) slideIn(canvas, forward);
-    $("status").textContent = "Svep till rätt sida och tryck på Läs sidan.";
   } catch (e) {
+    clearTimeout(waiting);
     if (pdf !== mine) return;
     console.warn(e);
     closePage();
     return note(pdfError(e));
   }
-  $("previous").disabled = number === 1;
-  $("next").disabled = number === pdf.pages;
-  $("number").disabled = $("readpdf").disabled = false;
-  $("slider").disabled = pdf.pages === 1;
-  $("number").value = number;
-  $("number").max = $("slider").max = pdf.pages;
-  $("slider").value = number;   // efter max, annars stannar den på det gamla största talet
+  turning = false;
+  showPlace();
   if (pdf.id) rememberPlace(pdf);
-  $("pages").textContent = `av ${pdf.pages}`;
+  prepareAround(pdf.file, number, pdf.pages, (beside, canvas) => placeBeside(canvas, beside > number ? "next" : "previous"));
 }
-// Nästa sida kommer in från vänster, som i en japansk bok
-function slideIn(canvas, forward) {
-  if (matchMedia("(prefers-reduced-motion:reduce)").matches) return;
-  canvas.animate([{ translate: forward ? "-40%" : "40%", opacity: 0 }, { translate: "0", opacity: 1 }], { duration: 220, easing: "ease-out" });
+// Knapparna, reglaget och sidnumret under sidan
+function showPlace() {
+  const { number, pages } = pdf;
+  $("status").textContent = "Svep till rätt sida och tryck på Läs sidan.";
+  $("previous").disabled = number === 1;
+  $("next").disabled = number === pages;
+  $("number").disabled = $("readpdf").disabled = false;
+  $("slider").disabled = pages === 1;
+  $("number").value = number;
+  $("number").max = $("slider").max = pages;
+  $("slider").value = number;   // efter max, annars stannar den på det gamla största talet
+  $("pages").textContent = `av ${pages}`;
 }
 function pdfError(e) {
   if (e?.name === "PasswordException") return "PDF:en är låst med lösenord och går inte att öppna här.";
@@ -205,15 +222,21 @@ function pdfError(e) {
 }
 $("previous").onclick = () => turnTo(pdf.number - 1);
 $("next").onclick = () => turnTo(pdf.number + 1);
-// Knapparna är avstängda medan en sida öppnas och i bokens början och slut, och då gör svepet ingenting
-watchSwipes($("page"), direction => { if (pdf) $(direction === "höger" ? "next" : "previous").click(); });
+watchSwipes($("page"), {
+  canSwipe: () => pdf && !turning,
+  onDrag: drag,
+  onEnd(direction) {
+    const number = pdf.number + (direction === "höger" ? 1 : -1);
+    if (direction && number >= 1 && number <= pdf.pages) turnTo(number); else slideBack();
+  },
+});
 $("number").onchange = () => {
   const wanted = Math.min(pdf.pages, Math.max(1, Math.round($("number").valueAsNumber) || pdf.number));
   if (wanted === pdf.number) $("number").value = wanted; else turnTo(wanted);
 };
 $("slider").oninput = () => { $("number").value = $("slider").value; };
 $("slider").onchange = () => $("number").onchange();
-$("readpdf").onclick = () => { $("readpdf").disabled = true; readPage(); };
+$("readpdf").onclick = () => { if (turning) return; $("readpdf").disabled = true; readPage(); };
 
 // ---- Läs sidan ----
 async function readPage() {
@@ -222,6 +245,9 @@ async function readPage() {
   $("status").textContent = "Startar …";
   const began = performance.now(), thisPage = page;
   try {
+    removeBeside();
+    await keepOnly([pdf?.number]);   // sidorna bredvid tar minne som läsningen behöver
+    if (page !== thisPage) return;
     const bitmap = await createImageBitmap(page);
     if (page !== thisPage) return bitmap.close();   // sidan togs bort under tiden
     const result = await runJob("las.js", bitmap, { step: "läsa sidan", transfer: [bitmap], onStep: text => { $("status").textContent = text; } });
@@ -263,22 +289,24 @@ function drawBubbles() {
   });
 }
 
-// Släpper sidan och allt som hör till den
-function forgetPage() {
+// Släpper texten och allt som pågår. Bilden syns tills en ny sida är på plats.
+function forgetText() {
   stopSpeaking();
-  if (page) page.width = page.height = 0;   // släpper bildminnet direkt
   page = null; bubbles = []; current = -1; kanji = {};
   stopJob();
   stopTranslator();
-  $("page").replaceChildren();
+  drawBubbles();
   $("err").hidden = true;
   $("status").textContent = $("time").textContent = "";
   render();
 }
 function closePage() {
-  forgetPage();
-  $("page").style.minHeight = "";
+  if (page) page.width = page.height = 0;   // släpper bildminnet direkt
+  forgetText();
+  keepOnly([]);
+  $("page").replaceChildren();
   pdf = null;
+  turning = false;
   $("read").hidden = $("pdf").hidden = true;
   $("clear").textContent = "Ta bort sidan";
   $("start").hidden = false;

@@ -20,6 +20,7 @@ Regler och arbetssätt för den som ändrar koden står i `AGENTS.md`.
 | **LFM2-350M-ENJP-MT**, krympt till 4 bitar, översätter | liten nog för mobilen och går direkt från japanska till engelska. Kvaliteten är ungefärlig |
 | **Vanlig processor i stället för grafikprocessor** | långsammare men tar mindre minne. En tidigare version med grafikprocessor stängdes av på iPhone, troligen för att minnet tog slut |
 | **PDF.js** öppnar PDF:er | Mozillas öppna bibliotek, fungerar utan nät. PDF är för krångligt att tolka med egen kod |
+| **Nästa och förra sidan ritas i förväg** | det går att bläddra utan väntan. De släpps innan texten läses, för då behövs minnet |
 | **IndexedDB** för bokhyllan | webbläsarens egen databas, klarar stora filer utan att läsa in dem i minnet. En webbapp på iPhone kan inte öppna originalet igen själv, så PDF:en sparas som kopia |
 | **Tre utseenden som egna CSS-filer** | samma sida och kod för alla. Varje skin sätter bara färger, typsnitt och form |
 | **Typsnitt med bara latinska bokstäver** | cirka 80 kB i stället för flera MB. Japanska tecken tas från telefonens egna typsnitt |
@@ -40,7 +41,9 @@ Regler och arbetssätt för den som ändrar koden står i `AGENTS.md`.
 | `hylla.js` | visar bokhyllan på startsidan |
 | `fraga.js` | en fråga med knappar, till exempel innan en bok tas bort |
 | `sida.js` | gör en bild av ett foto eller av en sida i en PDF |
-| `svep.js` | känner av svep i sidled |
+| `svep.js` | känner av när ett finger drar i sidled |
+| `blad.js` | visar sidan och låter sidorna bredvid glida in |
+| `forbered.js` | ritar nästa och förra sidan i bakgrunden |
 | `ordkort.js` | bygger det som visas om varje ord: färger, teckenrutor, betydelser, kanji |
 | `rost.js` | läser upp med telefonens egen röst |
 | `dom.js` | små hjälpfunktioner för att bygga sidan |
