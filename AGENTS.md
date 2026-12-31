@@ -15,6 +15,7 @@ Webbapp för mobilen som hjälper en nybörjare att läsa japansk manga: fota en
 - **Tre utseenden** att välja mellan: Bläck (förvalt), Bokhylla och Veckotidning. Alla ska ha samma funktioner.
 - Användaren ska kunna rätta texten om den lästs fel.
 - **Checka in och pusha bara när användaren ber om det.** Allt på `main` publiceras direkt på webben.
+- **Större ändringar görs på en egen gren**, till exempel nya funktioner eller ett nytt utseende. Små rättningar görs direkt på `main`. Grenen läggs ihop med `main` först när användaren har provat och säger till. För att prova på telefonen kan användaren tillfälligt välja grenen under Settings → Pages på GitHub.
 - Repot är öppet. Lägg aldrig in användarens foton eller mangasidor, inte heller som testdata.
 - Commit-meddelanden på svenska.
 
