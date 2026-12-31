@@ -9,6 +9,7 @@ import { legend, sentence, wordList } from "./ordkort.js";
 import { listenButton, stopSpeaking } from "./rost.js";
 import { loadPdfPage, loadPhoto, makeCover } from "./sida.js";
 import { showSkins } from "./skin.js";
+import { watchSwipes } from "./svep.js";
 
 let page = null;       // bilden, som canvas
 let pdf = null;        // { file, number, pages, id } när sidan kommer från en PDF. id finns om den är sparad i bokhyllan
@@ -164,7 +165,7 @@ async function openPdf(opened) {
   await turnTo(pdf.number);
 }
 async function turnTo(number) {
-  const mine = pdf;
+  const mine = pdf, forward = number > pdf.number, turned = number !== pdf.number;
   forgetPage();
   $("status").textContent = "Öppnar sidan …";
   for (const control of $("pdf").querySelectorAll("button, input")) control.disabled = true;
@@ -173,7 +174,8 @@ async function turnTo(number) {
     if (pdf !== mine) return;   // PDF:en stängdes under tiden
     Object.assign(pdf, { number, pages });
     showPage(canvas);
-    $("status").textContent = "Bläddra till rätt sida och tryck på Läs sidan.";
+    if (turned) slideIn(canvas, forward);
+    $("status").textContent = "Svep till rätt sida och tryck på Läs sidan.";
   } catch (e) {
     if (pdf !== mine) return;
     console.warn(e);
@@ -190,12 +192,19 @@ async function turnTo(number) {
   if (pdf.id) rememberPlace(pdf);
   $("pages").textContent = `av ${pdf.pages}`;
 }
+// Nästa sida kommer in från vänster, som i en japansk bok
+function slideIn(canvas, forward) {
+  if (matchMedia("(prefers-reduced-motion:reduce)").matches) return;
+  canvas.animate([{ translate: forward ? "-40%" : "40%", opacity: 0 }, { translate: "0", opacity: 1 }], { duration: 220, easing: "ease-out" });
+}
 function pdfError(e) {
   if (e?.name === "PasswordException") return "PDF:en är låst med lösenord och går inte att öppna här.";
   return "PDF:en gick inte att öppna. Den kan vara skadad eller kopieringsskyddad.";
 }
 $("previous").onclick = () => turnTo(pdf.number - 1);
 $("next").onclick = () => turnTo(pdf.number + 1);
+// Knapparna är avstängda medan en sida öppnas och i bokens början och slut, och då gör svepet ingenting
+watchSwipes($("page"), direction => { if (pdf) $(direction === "höger" ? "next" : "previous").click(); });
 $("number").onchange = () => {
   const wanted = Math.min(pdf.pages, Math.max(1, Math.round($("number").valueAsNumber) || pdf.number));
   if (wanted === pdf.number) $("number").value = wanted; else turnTo(wanted);

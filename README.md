@@ -40,6 +40,7 @@ Regler och arbetssätt för den som ändrar koden står i `AGENTS.md`.
 | `hylla.js` | visar bokhyllan på startsidan |
 | `fraga.js` | en fråga med knappar, till exempel innan en bok tas bort |
 | `sida.js` | gör en bild av ett foto eller av en sida i en PDF |
+| `svep.js` | känner av svep i sidled |
 | `ordkort.js` | bygger det som visas om varje ord: färger, teckenrutor, betydelser, kanji |
 | `rost.js` | läser upp med telefonens egen röst |
 | `dom.js` | små hjälpfunktioner för att bygga sidan |
