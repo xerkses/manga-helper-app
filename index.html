@@ -22,14 +22,18 @@
 <progress id="progress" value="0" max="1" aria-label="Nedladdning" hidden></progress><small id="amount"></small>
 </div>
 <div id="ready" hidden>
-<label class="pick main">Fota eller välj en sida<input type="file" id="file" accept="image/*"></label>
-<small>Bilden lämnar aldrig enheten och sparas inte. Den försvinner när du tar bort sidan eller stänger appen.</small>
+<label class="pick main">Fota, välj en bild eller en PDF<input type="file" id="file" accept="image/*,application/pdf"></label>
+<small>Sidan lämnar aldrig enheten och sparas inte. Den försvinner när du tar bort den eller stänger appen.</small>
 <button id="remove">Ta bort modellerna</button>
 <small class="src">Ordförklaringarna bygger på JMdict och KANJIDIC2 från <a href="https://www.edrdg.org/">EDRDG</a>, licens CC BY-SA 4.0.</small>
 </div>
 </main>
 <main id="read" hidden>
 <div id="bar"><span id="status" role="status"></span><button id="clear">Ta bort sidan</button></div>
+<div id="pdf" class="row" hidden>
+<button id="previous">Förra</button><label>Sida <input type="number" id="number" min="1" inputmode="numeric"> <span id="pages"></span></label><button id="next">Nästa</button>
+<button id="readpdf" class="main">Läs sidan</button>
+</div>
 <div id="err" role="alert" hidden><p></p><button id="again">Försök igen</button></div>
 <div id="page"></div>
 <small id="time"></small>

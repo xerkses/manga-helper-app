@@ -395,3 +395,17 @@ progress {
 a {
   color: inherit;
 }
+#pdf {
+  align-items: center;
+  padding: 0 12px;
+}
+input[type=number] {
+  font: inherit;
+  width: 72px;
+  min-height: 44px;
+  padding: 0 8px;
+  border: 2px solid var(--ink);
+  border-radius: 6px;
+  background: var(--bg);
+  color: var(--ink);
+}

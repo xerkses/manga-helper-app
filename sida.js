@@ -1,0 +1,53 @@
+// Gör en bild (canvas) av ett foto eller av en sida i en PDF
+import { rememberStep } from "./arbetare.js";
+import { el } from "./dom.js";
+
+// Större bilder tar mycket minne utan att texten läses bättre
+const PHOTO_PIXELS = 8e6, PDF_PIXELS = 5e6;
+const scaleTo = (pixels, width, height) => Math.sqrt(pixels / (width * height));
+
+export async function loadPhoto(file) {
+  const url = URL.createObjectURL(file);
+  try {
+    const img = new Image();
+    img.src = url;
+    await img.decode();
+    const scale = Math.min(1, scaleTo(PHOTO_PIXELS, img.naturalWidth, img.naturalHeight));
+    const canvas = el("canvas", { width: Math.round(img.naturalWidth * scale), height: Math.round(img.naturalHeight * scale) });
+    canvas.getContext("2d").drawImage(img, 0, 0, canvas.width, canvas.height);
+    return canvas;
+  } finally { URL.revokeObjectURL(url); }
+}
+
+export const isPdf = file => file.type === "application/pdf" || /\.pdf$/i.test(file.name);
+
+// Ritar en sida och ger { canvas, pages }, där pages är antalet sidor. PDF:en öppnas på nytt för varje sida
+// och stängs direkt efteråt, så att minnet är fritt när texten ska läsas.
+export async function loadPdfPage(file, number) {
+  rememberStep("öppna PDF:en");
+  const vendor = new URL("./vendor/pdfjs/", import.meta.url).href;
+  let opening = null;
+  try {
+    const pdfjs = await import("./vendor/pdfjs/pdf.min.mjs");
+    pdfjs.GlobalWorkerOptions.workerSrc = vendor + "pdf.worker.min.mjs";
+    // Hämta bara de delar av filen som sidan behöver, för en hel bok kan vara flera hundra MB
+    const range = new pdfjs.PDFDataRangeTransport(file.size, null);
+    range.requestDataRange = async (begin, end) => {
+      try { range.onDataRange(begin, new Uint8Array(await file.slice(begin, end).arrayBuffer())); }
+      catch { opening.destroy(); }   // filen går inte att läsa längre
+    };
+    opening = pdfjs.getDocument({
+      range, disableAutoFetch: true, disableStream: true,
+      wasmUrl: vendor + "wasm/", cMapUrl: vendor + "cmaps/", cMapPacked: true,
+    });
+    const pdf = await opening.promise, page = await pdf.getPage(number);
+    const { width, height } = page.getViewport({ scale: 1 });
+    const viewport = page.getViewport({ scale: scaleTo(PDF_PIXELS, width, height) });
+    const canvas = el("canvas", { width: Math.round(viewport.width), height: Math.round(viewport.height) });
+    await page.render({ canvas, viewport }).promise;
+    return { canvas, pages: pdf.numPages };
+  } finally {
+    await opening?.destroy();
+    rememberStep(null);
+  }
+}

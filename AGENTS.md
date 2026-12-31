@@ -1,6 +1,6 @@
 # Mangahjälpen: AGENTS.md
 
-Webbapp för mobilen som hjälper en nybörjare att läsa japansk manga: fota en sida, tryck på en pratbubbla, få uttal, varje ord förklarat och en ungefärlig engelsk översättning. Användaren kan lite japanska och har en iPhone.
+Webbapp för mobilen som hjälper en nybörjare att läsa japansk manga: fota en sida eller öppna en PDF, tryck på en pratbubbla, få uttal, varje ord förklarat och en ungefärlig engelsk översättning. Användaren kan lite japanska och har en iPhone.
 
 ## Håll filen i synk (gäller alltid)
 
@@ -39,10 +39,11 @@ Webbapp för mobilen som hjälper en nybörjare att läsa japansk manga: fota en
 ## Flödet
 
 1. `modeller.js` laddar ned modellerna till cachen `mangahjalpen-modeller-1`, i bitar om 32 MB.
-2. `las.js` hittar textrutor, låter `ordning.js` ordna dem och läser texten.
-3. `ord.js` delar upp alla repliker i ord och slår upp dem.
-4. `oversatt.js` laddas i förväg och översätter en replik när användaren trycker på bubblan. Orden visas allt eftersom.
-5. Rättas en text stoppas översättaren, orden görs om för den repliken och översättaren startas igen.
+2. `sida.js` gör en bild av fotot eller PDF-sidan. Ett foto läses direkt. I en PDF bläddrar användaren till rätt sida och trycker på **Läs sidan**. PDF:en öppnas och stängs för varje sida, så att minnet är fritt under läsningen.
+3. `las.js` hittar textrutor, låter `ordning.js` ordna dem och läser texten.
+4. `ord.js` delar upp alla repliker i ord och slår upp dem.
+5. `oversatt.js` laddas i förväg och översätter en replik när användaren trycker på bubblan. Orden visas allt eftersom.
+6. Rättas en text stoppas översättaren, orden görs om för den repliken och översättaren startas igen.
 
 Vad varje fil gör, teknikvalen, licenserna och hur modellerna är ändrade står i `README.md`. Håll tabellerna där aktuella.
 
@@ -59,7 +60,8 @@ Vad varje fil gör, teknikvalen, licenserna och hur modellerna är ändrade stå
 
 ## Kända problem
 
-- **Ikonen på hemskärmen visas som ett M på användarens iPhone.** Orsaken är inte klarlagd. Fast bild i 180×180 med `apple-touch-icon` hjälpte inte. iPhone byter normalt inte ikon på en app som redan är tillagd.
+- Ikonen på hemskärmen visades en tid som ett M på användarens iPhone men fungerar nu. Orsaken är inte klarlagd, så ändra inte ikonlänken i `index.html` utan anledning.
+- PDF:er med lösenord eller kopieringsskydd går inte att öppna.
 - Översättningen är ungefärlig och kan bli fel på talspråk. Ordlistans första betydelse är inte alltid den rätta.
 - Läsordningen kan bli fel på sidor utan tydliga ramar.
 - Uppläsningen är inte bekräftad på iPhone.

@@ -4,8 +4,10 @@ import { $, el } from "./dom.js";
 import { download, missingFiles, removeModels, removeOld } from "./modeller.js";
 import { legend, sentence, wordList } from "./ordkort.js";
 import { listenButton, stopSpeaking } from "./rost.js";
+import { isPdf, loadPdfPage, loadPhoto } from "./sida.js";
 
 let page = null;       // bilden, som canvas
+let pdf = null;        // { file, number, pages } när sidan kommer från en PDF
 let bubbles = [];      // { text, box, words, state, english, ... }
 let current = -1;      // vald bubbla, -1 om ingen
 let kanji = {};        // förklaringar av sidans kanji
@@ -72,32 +74,69 @@ const appSaved = () => Promise.race([
 ]);
 $("remove").onclick = async () => { stopTranslator(); await removeModels(); await showSetup(); };
 
-// ---- Läs sidan ----
+// ---- Öppna ett foto eller en PDF ----
 $("file").onchange = async e => {
   const file = e.target.files[0];
   e.target.value = "";
   if (!file) return;
   note("");
-  try { page = await loadPage(file); }
+  if (isPdf(file)) return openPdf(file);
+  try { showPage(await loadPhoto(file)); }
   catch { return note("Bilden gick inte att öppna. Prova en annan bild."); }
-  $("start").hidden = true;
-  $("read").hidden = false;
-  $("page").replaceChildren(page);
   readPage();
 };
-async function loadPage(file) {
-  const url = URL.createObjectURL(file);
-  try {
-    const img = new Image();
-    img.src = url;
-    await img.decode();
-    const scale = Math.min(1, Math.sqrt(8e6 / (img.naturalWidth * img.naturalHeight)));   // högst 8 miljoner bildpunkter
-    const canvas = el("canvas", { width: Math.round(img.naturalWidth * scale), height: Math.round(img.naturalHeight * scale) });
-    canvas.getContext("2d").drawImage(img, 0, 0, canvas.width, canvas.height);
-    return canvas;
-  } finally { URL.revokeObjectURL(url); }
+function showPage(canvas) {
+  page = canvas;
+  $("page").replaceChildren(page);
+  $("start").hidden = true;
+  $("read").hidden = false;
 }
 
+// I en PDF bläddrar man fram till rätt sida innan den läses, för läsningen tar tid
+async function openPdf(file) {
+  pdf = { file, number: 1, pages: 1 };
+  $("start").hidden = true;
+  $("read").hidden = $("pdf").hidden = false;
+  $("clear").textContent = "Stäng PDF:en";
+  await turnTo(1);
+}
+async function turnTo(number) {
+  const mine = pdf;
+  forgetPage();
+  $("status").textContent = "Öppnar sidan …";
+  for (const control of $("pdf").querySelectorAll("button, input")) control.disabled = true;
+  try {
+    const { canvas, pages } = await loadPdfPage(pdf.file, number);
+    if (pdf !== mine) return;   // PDF:en stängdes under tiden
+    Object.assign(pdf, { number, pages });
+    showPage(canvas);
+    $("status").textContent = "Bläddra till rätt sida och tryck på Läs sidan.";
+  } catch (e) {
+    if (pdf !== mine) return;
+    console.warn(e);
+    closePage();
+    return note(pdfError(e));
+  }
+  $("previous").disabled = number === 1;
+  $("next").disabled = number === pdf.pages;
+  $("number").disabled = $("readpdf").disabled = false;
+  $("number").value = number;
+  $("number").max = pdf.pages;
+  $("pages").textContent = `av ${pdf.pages}`;
+}
+function pdfError(e) {
+  if (e?.name === "PasswordException") return "PDF:en är låst med lösenord och går inte att öppna här.";
+  return "PDF:en gick inte att öppna. Den kan vara skadad eller kopieringsskyddad.";
+}
+$("previous").onclick = () => turnTo(pdf.number - 1);
+$("next").onclick = () => turnTo(pdf.number + 1);
+$("number").onchange = () => {
+  const wanted = Math.min(pdf.pages, Math.max(1, Math.round($("number").valueAsNumber) || pdf.number));
+  if (wanted === pdf.number) $("number").value = wanted; else turnTo(wanted);
+};
+$("readpdf").onclick = () => { $("readpdf").disabled = true; readPage(); };
+
+// ---- Läs sidan ----
 async function readPage() {
   stopTranslator();
   $("err").hidden = true;
@@ -114,7 +153,7 @@ async function readPage() {
     return showError("Läsningen misslyckades. Försök igen.");
   }
   drawBubbles();
-  if (!bubbles.length) return showError("Jag hittade ingen japansk text. Prova en rakare och skarpare bild.");
+  if (!bubbles.length) return showError("Jag hittade ingen japansk text." + (pdf ? "" : " Prova en rakare och skarpare bild."));
   $("status").textContent = `${bubbles.length} bubblor. Tryck på en, börja med 1.`;
   $("time").textContent = `Sidan lästes på ${secondsSince(began)}.`;
   await lookUpWords(bubbles);
@@ -145,7 +184,8 @@ function drawBubbles() {
   });
 }
 
-$("clear").onclick = () => {
+// Släpper sidan och allt som hör till den
+function forgetPage() {
   stopSpeaking();
   if (page) page.width = page.height = 0;   // släpper bildminnet direkt
   page = null; bubbles = []; current = -1; kanji = {};
@@ -153,12 +193,18 @@ $("clear").onclick = () => {
   stopTranslator();
   $("page").replaceChildren();
   $("err").hidden = true;
-  $("time").textContent = "";
+  $("status").textContent = $("time").textContent = "";
   render();
-  $("read").hidden = true;
+}
+function closePage() {
+  forgetPage();
+  pdf = null;
+  $("read").hidden = $("pdf").hidden = true;
+  $("clear").textContent = "Ta bort sidan";
   $("start").hidden = false;
   scrollTo(0, 0);
-};
+}
+$("clear").onclick = closePage;
 $("again").onclick = readPage;
 
 // ---- Ord och översättning ----

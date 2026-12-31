@@ -4,7 +4,7 @@
 export class Stopped extends Error {}
 
 // Tar minnet slut stänger telefonen appen utan förvarning. Vi minns bara vilket steg som pågick, aldrig innehåll.
-function rememberStep(step) {
+export function rememberStep(step) {
   try { step ? localStorage.setItem("steg", step) : localStorage.removeItem("steg"); } catch {}
 }
 export function takeCrashedStep() {
