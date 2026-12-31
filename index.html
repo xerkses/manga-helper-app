@@ -1,43 +1,74 @@
 <!DOCTYPE html>
-<html lang="sv"><head><meta charset="utf-8">
+<html lang="sv" data-skin="black"><head><meta charset="utf-8">
 <title>Mangahjälpen</title>
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#0c0c0e">
+<script>try { document.documentElement.dataset.skin = localStorage.getItem("skin") || "black"; } catch {}</script>
 <link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="ikon-mork.png"><link rel="apple-touch-icon" sizes="180x180" href="ikon-180.png">
-<link rel="stylesheet" href="stil.css"></head><body>
+<link rel="stylesheet" href="stil.css">
+<link rel="stylesheet" href="skin-black.css"><link rel="stylesheet" href="skin-bokhylla.css"><link rel="stylesheet" href="skin-veckotidning.css">
+</head><body>
+
 <main id="start">
-<h1>Mangahjälpen</h1>
-<p>Fota en sida, tryck på en pratbubbla och få varje ord förklarat och repliken på engelska. Allt sker på din enhet.</p>
+<header id="hero">
+<h1 aria-label="Mangahjälpen"><span data-text="Manga">Manga</span><span data-text="hjälpen">hjälpen</span></h1>
+<svg class="weekly" viewBox="0 0 100 200" aria-hidden="true"><path d="M68 69V68L78 64L78 19L49 14L46 57L33 75L32 74L35 54L34 7H49L49 12L93 6L89 75ZM18 31 7 7 8 6 31 20ZM49 45V34L58 35L58 30L51 31V21L57 22L56 18H70L69 25L76 26V27L69 28L68 37L77 38V39ZM40 90 28 78H21L13 94L6 78L17 76L16 48L5 42V41L32 34L29 75L42 78L95 75L92 92ZM66 65 66 62 51 68 50 46H61L60 48L75 43L74 65ZM65 53 60 50 59 58 66 59Z"/><path transform="translate(0 100)" d="M55 72 54 47 38 50 36 93H24L23 53L5 57V40L23 42L22 20L9 23V7L53 11V13L24 19H39L38 44L54 45L54 19H68L66 72ZM55 85V84L74 79L74 8L92 7L86 94Z"/></svg>
+<div id="art" aria-hidden="true">
+<div class="rays"></div>
+<svg class="figure" viewBox="0 0 300 300">
+<path class="body" d="M62 300Q66 214 150 208Q234 214 238 300V420H62Z"/>
+<path class="scarf" d="M92 226Q150 256 208 226L222 246Q150 284 78 246Z"/>
+<path class="face" d="M106 126Q104 200 150 214Q196 200 194 126L188 94H112Z"/>
+<path class="hair" transform="translate(150 126) scale(1.9)" d="M-26 6L-40-8L-25-10L-38-32L-17-24L-16-48L0-29L16-50L18-26L40-34L27-12L42-8L27 8Q20-10 8-6Q-2-14-10-4Q-20-8-26 6Z"/>
+<path class="hair" d="M114 148L142 156L140 162L116 156ZM186 148L158 156L160 162L184 156Z"/>
+<ellipse class="hair" cx="130" cy="166" rx="6" ry="8"/><ellipse class="hair" cx="170" cy="166" rx="6" ry="8"/>
+<path class="mouth" d="M138 192Q152 199 164 188"/>
+</svg>
+<svg class="bang" viewBox="0 0 100 190"><path d="M48 37 47 92H35L32 4H49L49 35L90 45L82 62ZM80 18V7L91 12ZM68 25V12L80 19Z"/><path transform="translate(6 90)" d="M40 45 21 14 21 13 55 31ZM18 90 10 74 92 48 93 49Z"/></svg>
+<p class="says" lang="ja"><span>ど<br>こ<br>？</span><span>次<br>は</span></p>
+</div>
+</header>
+
+<p id="intro">Öppna en PDF eller fota en sida, tryck på en pratbubbla och få varje ord förklarat. Allt sker på din enhet.</p>
 <p id="note" role="alert" hidden></p>
-<svg viewBox="0 0 300 330" role="img" aria-label="En mangasida med tre rutor och pratbubblor">
-<g fill="#fff7f6" stroke="#1f1b4d" stroke-width="4"><path d="M8 8H292V120L8 146Z"/><path d="M130 146L292 131V322H130Z"/><path d="M8 157L119 147V322H8Z"/></g>
-<g fill="none" stroke="#1f1b4d" stroke-width="2"><path d="M20 20L90 60M20 45L80 72M20 72L78 85M20 100L80 98M20 128L88 110"/></g>
-<g fill="#1f1b4d"><path d="M100 131V104q0-26 26-26t26 26v22Z"/><circle cx="126" cy="56" r="24"/><path d="M100 58l-6-28 17 9 9-18 12 16 18-9 4 32q-26-20-54-2Z"/><path d="M22 322q4-62 42-62t44 62Z"/><circle cx="64" cy="228" r="27"/></g>
-<circle cx="117" cy="59" r="3" fill="#fff"/><circle cx="134" cy="59" r="3" fill="#fff"/>
-<g fill="#fff" stroke="#1f1b4d" stroke-width="3"><path d="M226 22c34 0 52 18 52 42s-18 42-52 42c-14 0-24-3-32-8l-22 6 9-18c-5-6-7-14-7-22 0-24 18-42 52-42Z"/><ellipse cx="212" cy="225" rx="58" ry="72"/></g>
-<g fill="#2b46e0" font-size="21" font-weight="900" font-family="'Hiragino Sans',sans-serif" text-anchor="middle" lang="ja"><text x="240" y="56">い</text><text x="240" y="80">く</text><text x="214" y="56">ぞ</text><text x="214" y="80">！</text><text x="228" y="196">ど</text><text x="228" y="222">こ</text><text x="228" y="248">へ</text><text x="198" y="196">？</text></g></svg>
+
 <div id="setup" hidden>
 <p><b>Första gången behöver modellerna laddas ned, <span id="size"></span>.</b> Använd gärna wifi. Sedan fungerar appen utan nät.</p>
 <div class="row"><button id="get" class="main">Ladda ned</button><button id="stopget" hidden>Avbryt</button></div>
 <progress id="progress" value="0" max="1" aria-label="Nedladdning" hidden></progress><small id="amount"></small>
 </div>
+
 <div id="ready" hidden>
-<label class="pick main">Fota, välj en bild eller en PDF<input type="file" id="file" accept="image/*,application/pdf"></label>
-<small>Sidan lämnar aldrig enheten och sparas inte. Den försvinner när du tar bort den eller stänger appen.</small>
-<button id="remove">Ta bort modellerna</button>
-<small class="src">Ordförklaringarna bygger på JMdict och KANJIDIC2 från <a href="https://www.edrdg.org/">EDRDG</a>, licens CC BY-SA 4.0.</small>
+<div id="latest" hidden></div>
+<ul id="shelf" aria-label="Fler böcker" hidden></ul>
+<div id="pick">
+<label class="pick main">Öppna PDF<input type="file" id="pdffile" accept="application/pdf"></label>
+<label class="pick">Fota sida<input type="file" id="photo" accept="image/*"></label>
 </div>
+</div>
+
+<details id="settings"><summary>Inställningar</summary>
+<fieldset id="skins"><legend>Utseende</legend></fieldset>
+<div id="books" hidden><h2>Bokhyllan</h2><p><span id="booksize"></span>. Kopiorna finns bara i den här appen på telefonen.</p><button id="removebooks">Ta bort alla böcker</button></div>
+<h2>Modellerna</h2><p>Behövs för att läsa och översätta utan nät.</p><button id="remove">Ta bort modellerna</button>
+<small class="src">Foton sparas aldrig. Ordförklaringarna bygger på JMdict och KANJIDIC2 från <a href="https://www.edrdg.org/">EDRDG</a>, licens CC BY-SA 4.0.</small>
+</details>
 </main>
+
 <main id="read" hidden>
 <div id="bar"><span id="status" role="status"></span><button id="clear">Ta bort sidan</button></div>
-<div id="pdf" class="row" hidden>
-<button id="previous">Förra</button><label>Sida <input type="number" id="number" min="1" inputmode="numeric"> <span id="pages"></span></label><button id="next">Nästa</button>
-<button id="readpdf" class="main">Läs sidan</button>
-</div>
 <div id="err" role="alert" hidden><p></p><button id="again">Försök igen</button></div>
 <div id="page"></div>
+<div id="pdf" hidden>
+<input type="range" id="slider" dir="rtl" min="1" aria-label="Bläddra i boken">
+<div class="row"><button id="next">‹ Nästa</button><button id="readpdf" class="main">Läs sidan</button><button id="previous">Förra ›</button></div>
+<label>Sida <input type="number" id="number" min="1" inputmode="numeric"> <span id="pages"></span></label>
+</div>
 <small id="time"></small>
 </main>
+
 <section id="sheet" aria-label="Översättning" hidden></section>
+<dialog id="ask"></dialog>
 <script type="module" src="app.js"></script>
 </body></html>

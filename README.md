@@ -1,6 +1,6 @@
 # Mangahjälpen
 
-Webbapp som läser japansk manga på enheten, från ett foto, en bild eller en PDF: hittar pratbubblor, läser texten, förklarar varje ord och översätter till engelska. Bilder lämnar aldrig enheten och sparas inte.
+Webbapp som läser japansk manga på enheten, från ett foto, en bild eller en PDF: hittar pratbubblor, läser texten, förklarar varje ord och översätter till engelska. Inget lämnar enheten. Foton sparas inte, men PDF:er kan sparas i appens egen bokhylla. Det finns tre utseenden att välja mellan: Bläck, Bokhylla och Veckotidning.
 
 Appen är statiska filer och behöver en https-adress. Prova lokalt: `python3 -m http.server` och öppna `http://localhost:8000`. Modellerna (cirka 343 MB) sparas på enheten första gången: läsmodellen från Hugging Face, resten från den här mappen.
 
@@ -20,6 +20,9 @@ Regler och arbetssätt för den som ändrar koden står i `AGENTS.md`.
 | **LFM2-350M-ENJP-MT**, krympt till 4 bitar, översätter | liten nog för mobilen och går direkt från japanska till engelska. Kvaliteten är ungefärlig |
 | **Vanlig processor i stället för grafikprocessor** | långsammare men tar mindre minne. En tidigare version med grafikprocessor stängdes av på iPhone, troligen för att minnet tog slut |
 | **PDF.js** öppnar PDF:er | Mozillas öppna bibliotek, fungerar utan nät. PDF är för krångligt att tolka med egen kod |
+| **IndexedDB** för bokhyllan | webbläsarens egen databas, klarar stora filer utan att läsa in dem i minnet. En webbapp på iPhone kan inte öppna originalet igen själv, så PDF:en sparas som kopia |
+| **Tre utseenden som egna CSS-filer** | samma sida och kod för alla. Varje skin sätter bara färger, typsnitt och form |
+| **Typsnitt med bara latinska bokstäver** | cirka 80 kB i stället för flera MB. Japanska tecken tas från telefonens egna typsnitt |
 | **Kuromoji** delar upp texten i ord | färdigt bibliotek som fungerar utan nät |
 | **JMdict och KANJIDIC2** förklarar ord och kanji | stora öppna ordböcker. De finns bara på engelska i den utgåva som används |
 | **Egna svenska förklaringar** av partiklar och böjningar | ordböckerna förklarar dem dåligt för nybörjare |
@@ -30,12 +33,16 @@ Regler och arbetssätt för den som ändrar koden står i `AGENTS.md`.
 | Fil | Gör |
 |---|---|
 | **Skärmen** | |
-| `index.html`, `stil.css` | sidans innehåll och utseende, ljust och mörkt läge |
-| `app.js` | styr skärmen: nedladdning, sidan med bubblor, panelen och rättning av text |
+| `index.html`, `stil.css` | sidans innehåll och det som är lika i alla utseenden |
+| `skin-black.css`, `skin-bokhylla.css`, `skin-veckotidning.css` | färger, typsnitt och form för varje utseende. `black` är Bläck |
+| `skin.js` | byter utseende och minns valet |
+| `app.js` | styr skärmen: nedladdning, bokhyllan, sidan med bubblor, panelen och rättning av text |
+| `hylla.js` | visar bokhyllan på startsidan |
+| `fraga.js` | en fråga med knappar, till exempel innan en bok tas bort |
 | `sida.js` | gör en bild av ett foto eller av en sida i en PDF |
 | `ordkort.js` | bygger det som visas om varje ord: färger, teckenrutor, betydelser, kanji |
 | `rost.js` | läser upp med telefonens egen röst |
-| `dom.js` | tre små hjälpfunktioner för att bygga sidan |
+| `dom.js` | små hjälpfunktioner för att bygga sidan |
 | **Tunga steg** | |
 | `arbetare.js` | startar och stoppar arbetarna, en i taget, och minns vilket steg som pågick om appen kraschar |
 | `las.js` | arbetare: hittar bubblor och läser texten |
@@ -49,11 +56,13 @@ Regler och arbetssätt för den som ändrar koden står i `AGENTS.md`.
 | `kana.js` | sorts tecken, ljudet i latinska bokstäver och läsningen ovanför kanji |
 | **Lagring och installation** | |
 | `modeller.js` | modellernas adresser, storlekar och lagring |
+| `bocker.js` | sparar, hämtar och tar bort böcker |
 | `sw.js` | sparar appens filer så att den startar utan nät |
 | `manifest.webmanifest`, `ikon-180.png`, `ikon-mork.png` | namn och ikon på hemskärmen |
 | **Mappar** | |
 | `models/` | bubbelmodell, teckenlista, översättare och ordlistor |
 | `vendor/` | färdiga bibliotek, oförändrade: ONNX Runtime Web, Transformers.js, PDF.js och Kuromoji |
+| `typsnitt/` | Dela Gothic One, Reggae One, Shippori Mincho B1 och Zen Kaku Gothic New |
 | `verktyg/` | `bygg_ordlista.py` gör `models/ordbok/`, `ikon.svg` är källan till ikonerna |
 
 ## Modeller och licenser
@@ -64,4 +73,5 @@ Regler och arbetssätt för den som ändrar koden står i `AGENTS.md`.
 - `models/ordbok/`: gjord av JMdict och KANJIDIC2, © Electronic Dictionary Research and Development Group (CC BY-SA 4.0), utgåva 2020 via PyPI-paketet jamdict-data 1.5. **Ändrad:** förkortad och omgjord till textrader med `verktyg/bygg_ordlista.py`.
 - `vendor/pdfjs/`: PDF.js 6.5.438 (Apache-2.0, Mozilla), den varianten som även klarar äldre webbläsare, med teckentabeller för japanska. Licenserna ligger i mappen.
 - `vendor/kuromoji/`: kuromoji.js 0.1.2 (Apache-2.0) med ordlistan IPADIC (se `NOTICE.md` där).
+- `typsnitt/`: SIL Open Font License 1.1, se `OFL.txt` där. Hämtade oförändrade från Fontsource, bara de latinska delarna. Tecknen ド, ン, 週 och 刊 i `index.html` är ritade av Reggae One.
 - Appens egen kod: GPL-3.0, se `LICENSE`.

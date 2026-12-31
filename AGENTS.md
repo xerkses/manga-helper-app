@@ -9,9 +9,10 @@ Webbapp för mobilen som hjälper en nybörjare att läsa japansk manga: fota en
 ## Krav från användaren
 
 - **Allt ska fungera utan nät** efter första nedladdningen, och utan Claude eller någon annan tjänst.
-- **Bilder och text lämnar aldrig enheten.** Bilden finns bara i minnet och släpps när sidan tas bort. Ingen analys, inga API-nycklar.
+- **Bilder och text lämnar aldrig enheten.** Foton finns bara i minnet och släpps när sidan tas bort. PDF:er sparas i bokhyllan bara om användaren väljer det, och går alltid att ta bort, en i taget eller alla. Ingen analys, inga API-nycklar.
 - **Språk:** gränssnitt, partiklar, böjningar och småord förklaras på svenska. Översättning, ord och kanji är på engelska.
-- Läsordning: rad för rad, höger till vänster.
+- Läsordning: rad för rad, höger till vänster. I böcker ligger nästa sida till vänster.
+- **Tre utseenden** att välja mellan: Bläck (förvalt), Bokhylla och Veckotidning. Alla ska ha samma funktioner.
 - Användaren ska kunna rätta texten om den lästs fel.
 - **Checka in och pusha bara när användaren ber om det.** Allt på `main` publiceras direkt på webben.
 - Repot är öppet. Lägg aldrig in användarens foton eller mangasidor, inte heller som testdata.
@@ -39,7 +40,7 @@ Webbapp för mobilen som hjälper en nybörjare att läsa japansk manga: fota en
 ## Flödet
 
 1. `modeller.js` laddar ned modellerna till cachen `mangahjalpen-modeller-1`, i bitar om 32 MB.
-2. `sida.js` gör en bild av fotot eller PDF-sidan. Ett foto läses direkt. I en PDF bläddrar användaren till rätt sida och trycker på **Läs sidan**. PDF:en öppnas och stängs för varje sida, så att minnet är fritt under läsningen.
+2. En ny PDF kan sparas i bokhyllan (`bocker.js`) eller läsas utan att sparas. Sparade böcker öppnas på sidan man var på. `sida.js` gör en bild av fotot eller PDF-sidan. Ett foto läses direkt. I en PDF bläddrar användaren till rätt sida och trycker på **Läs sidan**. PDF:en öppnas och stängs för varje sida, så att minnet är fritt under läsningen.
 3. `las.js` hittar textrutor, låter `ordning.js` ordna dem och läser texten.
 4. `ord.js` delar upp alla repliker i ord och slår upp dem.
 5. `oversatt.js` laddas i förväg och översätter en replik när användaren trycker på bubblan. Orden visas allt eftersom.
@@ -54,7 +55,9 @@ Vad varje fil gör, teknikvalen, licenserna och hur modellerna är ändrade stå
 - **Ändras innehållet i en fil i `models/` eller `vendor/` ska den få ett nytt namn.** `sw.js` återanvänder dem från förra versionen.
 - Modellernas storlekar i `modeller.js` måste stämma på byten, annars avbryts nedladdningen. Adresserna till Hugging Face pekar på en fast version.
 - Ändras översättarens eller läsmodellens filer måste användaren ladda ned dem igen. Undvik det, och säg till i förväg.
-- `localStorage` får bara innehålla vilket steg som pågick (`steg`), för att kunna berätta om en krasch. Aldrig innehåll.
+- `localStorage` får bara innehålla vilket steg som pågick (`steg`), för att kunna berätta om en krasch, och valt utseende (`skin`). Aldrig innehåll.
+- Böckerna ligger i IndexedDB, `mangahjalpen`. Ändras hur de sparas måste gamla böcker följa med.
+- Det som skiljer utseendena åt hör hemma i `skin-*.css`, inte i JavaScript. Nytt i gränssnittet ska kontrolleras i alla tre.
 - Uppläsning får bara använda röster med `localService`, eller Apples egna.
 - Texter i appen är korta och på vanlig svenska.
 
@@ -64,4 +67,5 @@ Vad varje fil gör, teknikvalen, licenserna och hur modellerna är ändrade stå
 - PDF:er med lösenord eller kopieringsskydd går inte att öppna.
 - Översättningen är ungefärlig och kan bli fel på talspråk. Ordlistans första betydelse är inte alltid den rätta.
 - Läsordningen kan bli fel på sidor utan tydliga ramar.
+- Bokhyllan är inte bekräftad på iPhone. Kopiorna försvinner troligen om appen tas bort från hemskärmen.
 - Uppläsningen är inte bekräftad på iPhone.

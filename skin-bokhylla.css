@@ -1,0 +1,104 @@
+/* Bokhylla: varma färger som en japansk pocketbok, med band runt omslaget */
+:root[data-skin=bokhylla] {
+  color-scheme: light;
+  --bg: #f3ead8;
+  --ink: #231815;
+  --paper: #fffdf7;
+  --soft: #65544a;
+  --line: #d5c6a6;
+  --kanji: #c02f14;
+  --kata: #0f5f5b;
+  --hit: #c02f14;
+  --hit-ink: #fff;
+  --hit-edge: #c02f14;
+  --mark: #c93519;
+  --focus: #0f5f5b;
+  --slide: #c02f14;
+  --edge: 2px;
+  --round: 4px;
+  --japanese: "Hiragino Mincho ProN","Yu Mincho","Noto Serif JP",serif;
+  --rays: #231815;
+  --figure: #231815;
+  --skin: #fff6e6;
+  --scarf: #f5b81c;
+
+  h1 {
+    margin: 0;
+    padding: 22px 0 14px;
+    font: 800 clamp(34px,10vw,46px)/1.05 Shippori;
+  }
+  h1 span {
+    display: inline;
+  }
+  h2,.about-book b,dialog h2 {
+    font-family: Shippori,var(--japanese);
+    font-weight: 800;
+  }
+  #art {
+    width: min(74%,300px);
+    aspect-ratio: 3/4;
+    margin: auto;
+    background: #e4472b;
+    border-bottom: 5px solid #f5b81c;
+    box-shadow: 8px 8px 0 #dccfb3;
+  }
+  .has-books #art {
+    display: none;
+  }
+  .figure {
+    height: 80%;
+  }
+  #latest {
+    width: min(78%,310px);
+    margin: 0 auto 26px;
+    background: #fffdf7;
+    box-shadow: 8px 8px 0 #dccfb3;
+  }
+  #latest .open {
+    display: block;
+    width: 100%;
+  }
+  #latest img {
+    width: 100%;
+    max-height: 46vh;
+  }
+  .about-book {
+    display: block;
+    padding: 12px 16px 14px;
+    border-top: 5px solid #e4472b;
+  }
+  .about-book b {
+    font-size: 22px;
+  }
+  #latest .more {
+    top: auto;
+    bottom: 8px;
+    background: none;
+  }
+  #latest .about-book {
+    padding-right: 48px;
+  }
+  #shelf {
+    background: linear-gradient(#8a5a36,#8a5a36) 0 160px/100% 10px no-repeat;   /* själva hyllplanet */
+  }
+  #shelf img {
+    margin: 0;
+    box-shadow: 3px 0 0 #dccfb3;
+  }
+  #shelf b {
+    margin-top: 16px;
+  }
+  #sheet {
+    border-top: 5px solid #e4472b;
+  }
+  ol.words>li {
+    border-color: #231815;
+  }
+  .signs li {
+    background: #f3ead8;
+    border: 0;
+  }
+  #page canvas {
+    box-shadow: 0 6px 0 #e2d5ba;
+  }
+}

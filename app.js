@@ -1,13 +1,17 @@
 // Skärmen: nedladdning, sidan med bubblor och panelen för den valda bubblan
 import { Stopped, jobRunning, runJob, startTranslator, stopJob, stopTranslator, takeCrashedStep, translateText, translatorReady } from "./arbetare.js";
-import { $, el } from "./dom.js";
+import { bookFile, listBooks, removeAllBooks, removeBook, saveBook, updateBook } from "./bocker.js";
+import { $, el, megabytes } from "./dom.js";
+import { ask } from "./fraga.js";
+import { showLibrary } from "./hylla.js";
 import { download, missingFiles, removeModels, removeOld } from "./modeller.js";
 import { legend, sentence, wordList } from "./ordkort.js";
 import { listenButton, stopSpeaking } from "./rost.js";
-import { isPdf, loadPdfPage, loadPhoto } from "./sida.js";
+import { loadPdfPage, loadPhoto, makeCover } from "./sida.js";
+import { showSkins } from "./skin.js";
 
 let page = null;       // bilden, som canvas
-let pdf = null;        // { file, number, pages } när sidan kommer från en PDF
+let pdf = null;        // { file, number, pages, id } när sidan kommer från en PDF. id finns om den är sparad i bokhyllan
 let bubbles = [];      // { text, box, words, state, english, ... }
 let current = -1;      // vald bubbla, -1 om ingen
 let kanji = {};        // förklaringar av sidans kanji
@@ -17,6 +21,8 @@ function note(text) { $("note").textContent = text; $("note").hidden = !text; }
 
 // ---- Start och nedladdning ----
 async function start() {
+  showSkins();
+  await refreshLibrary();
   const crashed = takeCrashedStep();
   if (crashed) note(`Appen stängdes förra gången under steget ”${crashed}”. Troligen tog telefonens minne slut.`);
   if (!("caches" in self)) return note("Appen måste öppnas via https för att kunna spara modellerna.");
@@ -25,7 +31,6 @@ async function start() {
   await showSetup();
 }
 const totalSize = files => files.reduce((sum, [, size]) => sum + size, 0);
-const megabytes = bytes => Math.round(bytes / 1e6) + " MB";
 async function showSetup() {
   const missing = await missingFiles();
   $("setup").hidden = !missing.length;
@@ -74,17 +79,75 @@ const appSaved = () => Promise.race([
 ]);
 $("remove").onclick = async () => { stopTranslator(); await removeModels(); await showSetup(); };
 
-// ---- Öppna ett foto eller en PDF ----
-$("file").onchange = async e => {
-  const file = e.target.files[0];
-  e.target.value = "";
-  if (!file) return;
+// ---- Bokhyllan ----
+async function refreshLibrary() {
+  let books = [];
+  try { books = await listBooks(); } catch (e) { console.warn(e); }   // går inte i till exempel privat surfning
+  showLibrary(books, { onOpen: openBook, onMenu: bookMenu });
+}
+async function openBook(book) {
   note("");
-  if (isPdf(file)) return openPdf(file);
+  const file = await bookFile(book.id).catch(() => null);
+  if (!file) return note("Boken gick inte att öppna. Ta bort den och lägg till PDF:en igen.");
+  await openPdf({ file, id: book.id, number: Math.min(book.number, book.pages), pages: book.pages });
+}
+async function bookMenu(book) {
+  const text = `Sida ${book.number} av ${book.pages}. Kopian i appen tar ${megabytes(book.size)}. Originalet i Filer påverkas inte om du tar bort boken här.`;
+  if (await ask(book.name, text, { keep: "Behåll boken", remove: "Ta bort boken" }) !== "remove") return;
+  await removeBook(book.id).catch(() => note("Boken gick inte att ta bort. Försök igen."));
+  await refreshLibrary();
+}
+$("removebooks").onclick = async () => {
+  const text = "Kopiorna i appen tas bort, och vilken sida du var på. Originalen i Filer påverkas inte.";
+  if (await ask("Ta bort alla böcker?", text, { keep: "Behåll böckerna", remove: "Ta bort alla" }) !== "remove") return;
+  await removeAllBooks().catch(() => note("Böckerna gick inte att ta bort. Försök igen."));
+  await refreshLibrary();
+};
+
+// En ny PDF. Den sparas först när den har gått att öppna.
+async function addPdf(file) {
+  const name = file.name.replace(/\.pdf$/i, "");
+  const known = (await listBooks().catch(() => [])).find(book => book.name === name && book.size === file.size);
+  if (known) return openBook(known);
+  const text = `Då kommer appen ihåg vilken sida du är på. Kopian tar ${megabytes(file.size)} på telefonen och skickas aldrig någonstans.`;
+  const answer = await ask(`Spara ”${name}” i bokhyllan?`, text, { save: "Spara i bokhyllan", read: "Läs utan att spara" });
+  if (!answer) return;
+  await openPdf({ file, number: 1, pages: 1 });
+  if (answer === "save" && pdf?.file === file) await keepPdf(name);
+}
+async function keepPdf(name) {
+  const mine = pdf, id = crypto.randomUUID(), status = $("status").textContent;
+  $("status").textContent = "Sparar i bokhyllan …";
+  try {
+    await saveBook({ id, name, size: mine.file.size, cover: makeCover(page), number: 1, pages: mine.pages, opened: Date.now() }, mine.file);
+    mine.id = id;
+    if (mine.number !== 1) rememberPlace(mine);   // man hann bläddra medan boken sparades
+  } catch (e) {
+    console.warn(e);
+    note("Boken gick inte att spara. Det kan vara ont om plats på telefonen.");
+    if (pdf === mine) $("status").textContent = "Boken gick inte att spara, men du kan läsa den nu.";
+    return;
+  }
+  if (pdf === mine && $("status").textContent === "Sparar i bokhyllan …") $("status").textContent = status;
+  if (!pdf) await refreshLibrary();   // man hann stänga boken
+}
+const rememberPlace = ({ id, number, pages }) => updateBook(id, { number, pages, opened: Date.now() }).catch(console.warn);
+
+// ---- Öppna ett foto eller en PDF ----
+function onPick(input, open) {
+  $(input).onchange = e => {
+    const file = e.target.files[0];
+    e.target.value = "";
+    note("");
+    if (file) open(file);
+  };
+}
+onPick("pdffile", addPdf);
+onPick("photo", async file => {
   try { showPage(await loadPhoto(file)); }
   catch { return note("Bilden gick inte att öppna. Prova en annan bild."); }
   readPage();
-};
+});
 function showPage(canvas) {
   page = canvas;
   $("page").replaceChildren(page);
@@ -93,12 +156,12 @@ function showPage(canvas) {
 }
 
 // I en PDF bläddrar man fram till rätt sida innan den läses, för läsningen tar tid
-async function openPdf(file) {
-  pdf = { file, number: 1, pages: 1 };
+async function openPdf(opened) {
+  pdf = opened;
   $("start").hidden = true;
   $("read").hidden = $("pdf").hidden = false;
-  $("clear").textContent = "Stäng PDF:en";
-  await turnTo(1);
+  $("clear").textContent = "Stäng boken";
+  await turnTo(pdf.number);
 }
 async function turnTo(number) {
   const mine = pdf;
@@ -120,8 +183,11 @@ async function turnTo(number) {
   $("previous").disabled = number === 1;
   $("next").disabled = number === pdf.pages;
   $("number").disabled = $("readpdf").disabled = false;
+  $("slider").disabled = pdf.pages === 1;
   $("number").value = number;
-  $("number").max = pdf.pages;
+  $("number").max = $("slider").max = pdf.pages;
+  $("slider").value = number;   // efter max, annars stannar den på det gamla största talet
+  if (pdf.id) rememberPlace(pdf);
   $("pages").textContent = `av ${pdf.pages}`;
 }
 function pdfError(e) {
@@ -134,6 +200,8 @@ $("number").onchange = () => {
   const wanted = Math.min(pdf.pages, Math.max(1, Math.round($("number").valueAsNumber) || pdf.number));
   if (wanted === pdf.number) $("number").value = wanted; else turnTo(wanted);
 };
+$("slider").oninput = () => { $("number").value = $("slider").value; };
+$("slider").onchange = () => $("number").onchange();
 $("readpdf").onclick = () => { $("readpdf").disabled = true; readPage(); };
 
 // ---- Läs sidan ----
@@ -203,6 +271,7 @@ function closePage() {
   $("clear").textContent = "Ta bort sidan";
   $("start").hidden = false;
   scrollTo(0, 0);
+  refreshLibrary();
 }
 $("clear").onclick = closePage;
 $("again").onclick = readPage;

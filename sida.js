@@ -19,7 +19,12 @@ export async function loadPhoto(file) {
   } finally { URL.revokeObjectURL(url); }
 }
 
-export const isPdf = file => file.type === "application/pdf" || /\.pdf$/i.test(file.name);
+// Ett litet omslag till bokhyllan, som en bildadress
+export function makeCover(canvas) {
+  const width = 320, small = el("canvas", { width, height: Math.round(canvas.height * width / canvas.width) });
+  small.getContext("2d").drawImage(canvas, 0, 0, small.width, small.height);
+  return small.toDataURL("image/jpeg", .8);
+}
 
 // Ritar en sida och ger { canvas, pages }, där pages är antalet sidor. PDF:en öppnas på nytt för varje sida
 // och stängs direkt efteråt, så att minnet är fritt när texten ska läsas.

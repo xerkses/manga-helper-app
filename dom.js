@@ -7,3 +7,4 @@ export function el(tag, props = {}, ...children) {
   return node;
 }
 export const japanese = (text, props = {}) => el("span", { lang: "ja", textContent: text, ...props });
+export const megabytes = bytes => Math.ceil(bytes / 1e6) + " MB";
