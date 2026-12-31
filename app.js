@@ -166,6 +166,7 @@ async function openPdf(opened) {
 }
 async function turnTo(number) {
   const mine = pdf, forward = number > pdf.number, turned = number !== pdf.number;
+  $("page").style.minHeight = $("page").offsetHeight + "px";   // håller kvar knapparna under sidan medan den byts
   forgetPage();
   $("status").textContent = "Öppnar sidan …";
   for (const control of $("pdf").querySelectorAll("button, input")) control.disabled = true;
@@ -174,6 +175,7 @@ async function turnTo(number) {
     if (pdf !== mine) return;   // PDF:en stängdes under tiden
     Object.assign(pdf, { number, pages });
     showPage(canvas);
+    $("page").style.minHeight = "";
     if (turned) slideIn(canvas, forward);
     $("status").textContent = "Svep till rätt sida och tryck på Läs sidan.";
   } catch (e) {
@@ -275,6 +277,7 @@ function forgetPage() {
 }
 function closePage() {
   forgetPage();
+  $("page").style.minHeight = "";
   pdf = null;
   $("read").hidden = $("pdf").hidden = true;
   $("clear").textContent = "Ta bort sidan";

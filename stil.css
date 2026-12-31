@@ -295,6 +295,9 @@ dialog button {
   padding: 8px 12px;
 }
 #status {
+  min-height: 3em;   /* två rader, så att sidan inte flyttas när texten byts */
+  display: flex;
+  align-items: center;
   font-weight: 700;
   flex: 1;
 }
