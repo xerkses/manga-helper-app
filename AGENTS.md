@@ -15,8 +15,8 @@ Webbapp för mobilen som hjälper en nybörjare att läsa japansk manga: fota en
 - **Knappar:** bara ikon där symbolen är självklar (pilar, kryss, högtalare), annars ikon och text. En knapp med bara ikon ska ha `aria-label`. Viktiga val i frågor har alltid text.
 - **Tre utseenden** att välja mellan: Bläck (förvalt), Bokhylla och Veckotidning. Alla ska ha samma funktioner.
 - Användaren ska kunna rätta texten om den lästs fel.
-- **Checka in och pusha bara när användaren ber om det.** Allt på `main` publiceras direkt på webben.
-- **Större ändringar görs på en egen gren**, till exempel nya funktioner eller ett nytt utseende. Små rättningar görs direkt på `main`. Grenen läggs ihop med `main` först när användaren har provat och säger till. För att prova på telefonen kan användaren tillfälligt välja grenen under Settings → Pages på GitHub.
+- **Checka in och pusha bara när användaren ber om det.** Allt på `main` publiceras på webben inom några minuter.
+- **Större ändringar görs på en egen gren**, till exempel nya funktioner eller ett nytt utseende. Små rättningar görs direkt på `main`. Grenen läggs ihop med `main` först när användaren har provat och säger till. För att prova på telefonen läggs grenen till under `branches` i `.github/workflows/publicera.yml`. Den senast pushade grenen syns på webben. Grenen måste också vara tillåten under Settings → Environments → github-pages på GitHub.
 - **Incheckningar görs i ägarens namn:** `xerkses <5887502+xerkses@users.noreply.github.com>`, både som författare och incheckare. Skriv inga rader om AI-verktyg i meddelandet, som `Co-Authored-By` eller länkar till sessioner. Använd aldrig ägarens riktiga e-postadress, för repot är öppet för alla.
 - Repot är öppet. Lägg aldrig in användarens foton eller mangasidor, inte heller som testdata.
 - Commit-meddelanden på svenska.
@@ -35,39 +35,46 @@ Webbapp för mobilen som hjälper en nybörjare att läsa japansk manga: fota en
 
 ## Köra och publicera
 
-- Inget byggsteg och inga beroenden att installera: statiska filer och ES-moduler.
-- Lokalt: `python3 -m http.server` och öppna `http://localhost:8000`.
-- GitHub Pages publicerar `main` på https://xerkses.github.io/manga-helper-app/ inom några minuter.
-- Repot har inga tester. Kontrollera i Chromium i mobilstorlek, även med nätet avstängt efter nedladdningen. Det säger inget säkert om minne, röst eller hemskärm på iPhone.
+- Koden är TypeScript. Enda beroendet är kompilatorn: `npm ci` installerar den.
+- `npm run check` kontrollerar typerna. `npm run build` gör appen i `dist/`. `npm start` bygger och visar den på http://localhost:8000.
+- **Bygget är bara översättning, fil för fil.** `src/workers/las.ts` blir `dist/workers/las.js`, och `public/` kopieras oförändrad till `dist/`. Ändra aldrig i `dist/`; den checkas inte in.
+- `.github/workflows/publicera.yml` bygger och publicerar på https://xerkses.github.io/manga-helper-app/. Under Settings → Pages ska källan vara **GitHub Actions**. Ett typfel stoppar publiceringen.
+- Repot har inga tester. Bygg och kontrollera i Chromium i mobilstorlek, även med nätet avstängt efter nedladdningen. Det säger inget säkert om minne, röst eller hemskärm på iPhone.
 
 ## Flödet
 
-1. `modeller.js` laddar ned modellerna till cachen `mangahjalpen-modeller-1`, i bitar om 32 MB.
-2. En ny PDF kan sparas i bokhyllan (`bocker.js`) eller läsas utan att sparas. Sparade böcker öppnas på sidan man var på. `sida.js` gör en bild av fotot eller PDF-sidan. Ett foto läses direkt. I en PDF bläddrar användaren till rätt sida och trycker på **Läs sidan**. PDF:en öppnas och stängs för varje sida. `forbered.js` ritar nästa och förra sidan i bakgrunden, och `blad.js` låter dem följa fingret. De släpps innan texten läses, så att minnet är fritt, och förbereds igen först när man byter sida.
-3. `las.js` hittar textrutor, låter `ordning.js` ordna dem och läser texten. **Läs om sidan** gör det igen med andra inställningar (`ATTEMPTS`), för samma bild ger annars alltid samma svar.
-4. `ord.js` delar upp alla repliker i ord och slår upp dem. `spalter.js` mäter spalterna i bilden, så att repliken visas med en rad per spalt. Ett ord delas aldrig, och stämmer längderna inte med texten visas repliken i ett stycke.
-5. `oversatt.js` laddas i förväg och översätter en replik när användaren trycker på bubblan. Den första bubblan väljs av sig själv när sidan har lästs, men inte när en sparad sida visas, för då täcker panelen knapparna medan man bläddrar. Orden visas allt eftersom. Översättaren får texten med pauser från `pauser.js`; den visade texten ändras inte. Ser resultatet oöversatt ut (`oversattkoll.js`) görs ett försök till, och sedan får användaren veta att det är osäkert.
+Filerna nedan ligger i `src/`. I vilken mapp står i `README.md`.
+
+1. `modeller.ts` laddar ned modellerna till cachen `mangahjalpen-modeller-1`, i bitar om 32 MB.
+2. En ny PDF kan sparas i bokhyllan (`bocker.ts`) eller läsas utan att sparas. Sparade böcker öppnas på sidan man var på. `sida.ts` gör en bild av fotot eller PDF-sidan. Ett foto läses direkt. I en PDF bläddrar användaren till rätt sida och trycker på **Läs sidan**. PDF:en öppnas och stängs för varje sida. `forbered.ts` ritar nästa och förra sidan i bakgrunden, och `blad.ts` låter dem följa fingret. De släpps innan texten läses, så att minnet är fritt, och förbereds igen först när man byter sida.
+3. `las.ts` hittar textrutor, låter `ordning.ts` ordna dem och läser texten. **Läs om sidan** gör det igen med andra inställningar (`ATTEMPTS`), för samma bild ger annars alltid samma svar.
+4. `ord.ts` delar upp alla repliker i ord och slår upp dem. `spalter.ts` mäter spalterna i bilden, så att repliken visas med en rad per spalt. Ett ord delas aldrig, och stämmer längderna inte med texten visas repliken i ett stycke.
+5. `oversatt.ts` laddas i förväg och översätter en replik när användaren trycker på bubblan. Den första bubblan väljs av sig själv när sidan har lästs, men inte när en sparad sida visas, för då täcker panelen knapparna medan man bläddrar. Orden visas allt eftersom. Översättaren får texten med pauser från `pauser.ts`; den visade texten ändras inte. Ser resultatet oöversatt ut (`oversattkoll.ts`) görs ett försök till, och sedan får användaren veta att det är osäkert.
 6. Rättas en text stoppas översättaren, orden görs om för den repliken och översättaren startas igen.
-7. Texten, orden och översättningarna sparas med boken efter varje steg (`keepText` i `app.js`). En läst sida visas direkt nästa gång. Foton och PDF:er som läses utan att sparas lämnar inget efter sig.
+7. Texten, orden och översättningarna sparas med boken efter varje steg (`keepText` i `app.ts`). En läst sida visas direkt nästa gång. Foton och PDF:er som läses utan att sparas lämnar inget efter sig.
 
 Vad varje fil gör, teknikvalen, licenserna och hur modellerna är ändrade står i `README.md`. Håll tabellerna där aktuella.
 
 ## Regler för koden
 
-- **Minnet är trångt på iPhone.** Appen har kraschat av det. Bara en tung arbetare i taget: avsluta den förra innan nästa startas. Allt sådant går genom `arbetare.js`.
-- **Vid varje ändring av en fil i `FILES`: höj versionen på två ställen, i `CACHE` i `sw.js` och längst ned i `index.html`.** Annars får installerade appar inte ändringen. De ska vara lika. Formatet är 0.0.0: höj den mittersta siffran för nya funktioner (och nollställ den sista), den sista för rättningar. Användaren ser numret på startsidan och ska få veta det när något läggs upp. Nya filer ska in i `FILES`.
-- **Ändras innehållet i en fil i `models/` eller `vendor/` ska den få ett nytt namn.** `sw.js` återanvänder dem från förra versionen.
-- Modellernas storlekar i `modeller.js` måste stämma på byten, annars avbryts nedladdningen. Adresserna till Hugging Face pekar på en fast version.
+- **Typer:** data som flera filer delar beskrivs i `src/types/types.ts`. Använd inte `any`. Biblioteken i `public/vendor/` har egna korta typfiler i `src/types/vendor/`, med bara det appen använder.
+- **Importera med filändelsen `.ts`.** Kompilatorn byter den till `.js`.
+- **Adresser till filer i appen görs med `appUrl()`** (`src/utils/adress.ts`), för arbetarna ligger i en egen mapp.
+- Adresserna till `models/` och `vendor/` på webben får inte ändras, för då måste användaren ladda ned modellerna igen.
+- **Minnet är trångt på iPhone.** Appen har kraschat av det. Bara en tung arbetare i taget: avsluta den förra innan nästa startas. Allt sådant går genom `arbetare.ts`.
+- **Vid varje ändring av en fil som ingår i appen: höj versionen på två ställen, i `CACHE` i `src/sw.ts` och längst ned i `public/index.html`.** Annars får installerade appar inte ändringen. De ska vara lika. Formatet är 0.0.0: höj den mittersta siffran för nya funktioner (och nollställ den sista), den sista för rättningar. Användaren ser numret på startsidan och ska få veta det när något läggs upp. Nya filer ska in i `FILES` i `src/sw.ts`, annars startar appen inte utan nät.
+- **Ändras innehållet i en fil i `public/models/` eller `public/vendor/` ska den få ett nytt namn.** `sw.ts` återanvänder dem från förra versionen.
+- Modellernas storlekar i `modeller.ts` måste stämma på byten, annars avbryts nedladdningen. Adresserna till Hugging Face pekar på en fast version.
 - Ändras översättarens eller läsmodellens filer måste användaren ladda ned dem igen. Undvik det, och säg till i förväg.
 - `localStorage` får bara innehålla vilket steg som pågick (`steg`), för att kunna berätta om en krasch, och valt utseende (`skin`). Aldrig innehåll.
-- Böckerna ligger i IndexedDB, `mangahjalpen`. Ändras hur de sparas måste gamla böcker följa med. Ändras orden, ordlistan eller hur de sparas: höj `WORDS_VERSION` i `app.js`, så görs sparade ord och översättningar om. Bubblorna och användarens rättningar behålls.
+- Böckerna ligger i IndexedDB, `mangahjalpen`. Ändras hur de sparas måste gamla böcker följa med. Ändras orden, ordlistan eller hur de sparas: höj `WORDS_VERSION` i `app.ts`, så görs sparade ord och översättningar om. Bubblorna och användarens rättningar behålls.
 - Det som skiljer utseendena åt hör hemma i `skin-*.css`, inte i JavaScript. Nytt i gränssnittet ska kontrolleras i alla tre.
 - Uppläsning får bara använda röster med `localService`, eller Apples egna.
 - Texter i appen är korta och på vanlig svenska.
 
 ## Kända problem
 
-- Ikonen på hemskärmen visades en tid som ett M på användarens iPhone men fungerar nu. Orsaken är inte klarlagd, så ändra inte ikonlänken i `index.html` utan anledning.
+- Ikonen på hemskärmen visades en tid som ett M på användarens iPhone men fungerar nu. Orsaken är inte klarlagd, så ändra inte ikonlänken i `public/index.html` utan anledning.
 - PDF:er med lösenord eller kopieringsskydd går inte att öppna.
 - Översättningen är ungefärlig och kan bli fel på talspråk. Ordlistans första betydelse är inte alltid den rätta.
 - Läsordningen kan bli fel på sidor utan tydliga ramar.

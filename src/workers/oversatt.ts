@@ -1,0 +1,41 @@
+// Arbetare 2: översätter en replik i taget till engelska.
+import { env, pipeline, TextStreamer, type TextGenerator } from "../vendor/transformers.min.js";
+import { translatorFile } from "../services/modeller.ts";
+import type { TranslateJob } from "../types/types.ts";
+import { appUrl } from "../utils/adress.ts";
+import { errorText } from "../utils/fel.ts";
+
+env.allowLocalModels = false;
+env.useBrowserCache = false;
+env.useCustomCache = true;
+env.useWasmCache = false;   // motorn sparas av sw.ts
+// Modellen läses bara från enhetens lagring, aldrig från nätet
+env.customCache = { match: async (url: unknown) => translatorFile(String(url)), put: async () => {} };
+env.fetch = async () => new Response(null, { status: 404 });
+env.backends.onnx.wasm.wasmPaths = { mjs: appUrl("vendor/ort-wasm-simd-threaded.mjs"), wasm: appUrl("vendor/ort-wasm-simd-threaded.wasm") };
+env.backends.onnx.wasm.numThreads = 1;
+
+// Vanlig processor, inte grafik: det tar mindre minne, och det är minnet som tar slut på mobilen
+const OPTIONS = {
+  device: "wasm", dtype: "q4",
+  // Långsammare men snålare: håll inte kvar arbetsminne och gör inga extra kopior av vikterna
+  session_options: { enableCpuMemArena: false, enableMemPattern: false, extra: { session: { disable_prepacking: "1" } } },
+};
+const tidy = (text: string) => text.replace(/^\s*-\s*/, "").trim();   // modellen inleder ibland med ett talstreck
+let ready: Promise<TextGenerator> | undefined;
+
+onmessage = async ({ data: { id, text } }: MessageEvent<TranslateJob>) => {
+  try {
+    const translator = await (ready ??= pipeline("text-generation", "oversattare", OPTIONS));
+    if (!text) return postMessage({ loaded: true });
+    // Visa orden allt eftersom, för hela repliken kan ta flera sekunder
+    let sofar = "";
+    const streamer = new TextStreamer(translator.tokenizer, {
+      skip_prompt: true, skip_special_tokens: true,
+      callback_function: part => { sofar += part; postMessage({ id, partial: tidy(sofar) }); },
+    });
+    const chat = [{ role: "system", content: "Translate to English." }, { role: "user", content: text }];
+    const [answer] = await translator(chat, { max_new_tokens: 120, do_sample: false, streamer });
+    postMessage({ id, english: tidy(answer.generated_text.at(-1)!.content) });
+  } catch (e) { postMessage({ id, error: errorText(e) }); }
+};

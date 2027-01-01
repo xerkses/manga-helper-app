@@ -1,4 +1,4 @@
-"""Gör models/streck.tsv.gz av KanjiVG: en rad per tecken, med strecken i den ordning de ritas.
+"""Gör public/models/streck.tsv.gz av KanjiVG: en rad per tecken, med strecken i den ordning de ritas.
 
 Hämta kanjivg-20240807.xml.gz från https://github.com/KanjiVG/kanjivg/releases och kör:
     python3 verktyg/bygg_streck.py kanjivg-20240807.xml.gz
@@ -24,6 +24,6 @@ for kanji in ET.parse(gzip.open(sys.argv[1])).getroot():
         continue
     lines.append("\t".join([chr(int(code, 16)), *(shorten(path.get("d")) for path in kanji.iter("path"))]))
 
-with gzip.GzipFile("models/streck.tsv.gz", "wb", mtime=0) as out:
+with gzip.GzipFile("public/models/streck.tsv.gz", "wb", mtime=0) as out:
     out.write("\n".join(lines).encode())
 print(len(lines), "tecken")

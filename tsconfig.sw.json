@@ -1,0 +1,7 @@
+{
+  // sw.ts körs inte i sidan utan i webbläsarens bakgrund, och har andra inbyggda funktioner
+  "extends": "./tsconfig.json",
+  "compilerOptions": { "lib": ["ES2024", "WebWorker"] },
+  "include": ["src/sw.ts"],
+  "exclude": []
+}

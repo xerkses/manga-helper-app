@@ -1,0 +1,546 @@
+// Skärmen: nedladdning, sidan med bubblor och panelen för den valda bubblan
+import { Stopped, jobRunning, runJob, startTranslator, stopJob, stopTranslator, takeCrashedStep, translateText, translatorReady } from "./services/arbetare.ts";
+import { bookFile, listBooks, removeAllBooks, removeBook, saveBook, savedText, saveText, updateBook } from "./services/bocker.ts";
+import { $, el, icon, megabytes } from "./utils/dom.ts";
+import { ask } from "./components/fraga.ts";
+import { showLibrary } from "./components/hylla.ts";
+import { download, missingFiles, removeModels, removeOld } from "./services/modeller.ts";
+import { columnLengths } from "./layout/spalter.ts";
+import { looksUntranslated } from "./language/oversattkoll.ts";
+import { legend, sentence, wordList } from "./components/ordkort.ts";
+import { listenButton, stopSpeaking } from "./components/rost.ts";
+import { grayArea, loadPhoto, makeCover } from "./services/sida.ts";
+import { showSkins } from "./components/skin.ts";
+import { drag, placeBeside, removeBeside, showCanvas, slideBack, slideTo } from "./components/blad.ts";
+import { getPage, keepOnly, prepareAround } from "./services/forbered.ts";
+import { watchSwipes } from "./components/svep.ts";
+import type { Book, Bubble, KanjiMap, ReadJob, ReadResult, SavedBubble, SavedText, WordsJob, WordsResult } from "./types/types.ts";
+
+let page: HTMLCanvasElement | null = null;
+let turning = false;   // sant medan en sida i PDF:en byts
+interface OpenPdf { file: File; number: number; pages: number; id?: string }   // id finns om den är sparad i bokhyllan
+let pdf: OpenPdf | null = null;   // när sidan kommer från en PDF
+let bubbles: Bubble[] = [];
+let attempt = 0;       // hur många gånger sidan har lästs om
+let current = -1;      // vald bubbla, -1 om ingen
+let kanji: KanjiMap = {};   // förklaringar av sidans kanji
+const WORDS_VERSION = 3;   // höj när orden eller översättningarna blir annorlunda, så görs de sparade om
+let wordsReady: Promise<void> = Promise.resolve();   // klart när orden är uppslagna, så att översättaren kan vänta på minnet
+
+function note(text: string) { $("note").textContent = text; $("note").hidden = !text; }
+
+// ---- Start och nedladdning ----
+async function start() {
+  showSkins();
+  await refreshLibrary();
+  const crashed = takeCrashedStep();
+  if (crashed) note(`Appen stängdes förra gången under steget ”${crashed}”. Troligen tog telefonens minne slut.`);
+  if (!("caches" in self)) return note("Appen måste öppnas via https för att kunna spara modellerna.");
+  await navigator.serviceWorker?.register("sw.js").catch(() => note("Appen kunde inte sparas för att fungera utan nät."));
+  await removeOld();
+  await showSetup();
+}
+const totalSize = (files: Awaited<ReturnType<typeof missingFiles>>) => files.reduce((sum, [, size]) => sum + size, 0);
+async function showSetup() {
+  const missing = await missingFiles();
+  $("setup").hidden = !missing.length;
+  $("ready").hidden = !!missing.length;
+  $("size").textContent = megabytes(totalSize(missing));
+}
+
+$("get").onclick = async () => {
+  const stopper = new AbortController();
+  $("stopget").onclick = () => stopper.abort();
+  $<HTMLButtonElement>("get").disabled = true;
+  $("stopget").hidden = $("progress").hidden = false;
+  note("");
+  try {
+    await downloadMissing(stopper.signal);
+    $("amount").textContent = "Sparar appen på telefonen …";
+    if (!await appSaved()) note("Modellerna är klara och appen går att använda, men den är inte sparad för att starta utan nät än. "
+      + "Öppna den en gång till med nätet på.");
+  } catch (e) {
+    note(downloadError(e, stopper.signal));
+  }
+  $<HTMLButtonElement>("get").disabled = false;
+  $("stopget").hidden = $("progress").hidden = true;
+  $("amount").textContent = "";
+  await showSetup();
+};
+async function downloadMissing(signal: AbortSignal) {
+  const missing = await missingFiles(), total = totalSize(missing);
+  let received = 0;
+  await navigator.storage?.persist?.();
+  await download(missing, bytes => {
+    received += bytes;
+    $<HTMLProgressElement>("progress").value = received / total;
+    $("amount").textContent = `${megabytes(received)} av ${megabytes(total)}`;
+  }, signal);
+}
+function downloadError(e: unknown, signal: AbortSignal) {
+  if (signal.aborted) return "Nedladdningen avbröts. Färdiga filer är kvar.";
+  if (errorName(e) === "QuotaExceededError") return "Det finns inte plats nog på telefonen.";
+  return "Nedladdningen avbröts. Kontrollera nätet och försök igen. Färdiga filer är kvar.";
+}
+const errorName = (e: unknown) => e instanceof Error ? e.name : "";
+// Appen själv sparas av sw.ts. Går det fel blir "ready" aldrig klart, så vi väntar högst 20 sekunder.
+const appSaved = () => Promise.race([
+  navigator.serviceWorker ? navigator.serviceWorker.ready.then(() => true) : false,
+  new Promise<boolean>(done => setTimeout(done, 20000, false)),
+]);
+$("remove").onclick = async () => { stopTranslator(); await removeModels(); await showSetup(); };
+
+// ---- Bokhyllan ----
+async function refreshLibrary() {
+  let books: Book[] = [];
+  try { books = await listBooks(); } catch (e) { console.warn(e); }   // går inte i till exempel privat surfning
+  showLibrary(books, { onOpen: openBook, onMenu: bookMenu });
+}
+async function openBook(book: Book) {
+  note("");
+  const file = await bookFile(book.id).catch(() => null);
+  if (!file) return note("Boken gick inte att öppna. Ta bort den och lägg till PDF:en igen.");
+  await openPdf({ file, id: book.id, number: Math.min(book.number, book.pages), pages: book.pages });
+}
+async function bookMenu(book: Book) {
+  const text = `Sida ${book.number} av ${book.pages}. Kopian i appen tar ${megabytes(book.size)}. Originalet i Filer påverkas inte om du tar bort boken här.`;
+  if (await ask(book.name, text, { keep: "Behåll boken", remove: "Ta bort boken" }) !== "remove") return;
+  await removeBook(book.id).catch(() => note("Boken gick inte att ta bort. Försök igen."));
+  await refreshLibrary();
+}
+$("removebooks").onclick = async () => {
+  const text = "Kopiorna i appen tas bort, med sparad text och vilken sida du var på. Originalen i Filer påverkas inte.";
+  if (await ask("Ta bort alla böcker?", text, { keep: "Behåll böckerna", remove: "Ta bort alla" }) !== "remove") return;
+  await removeAllBooks().catch(() => note("Böckerna gick inte att ta bort. Försök igen."));
+  await refreshLibrary();
+};
+
+// En ny PDF. Den sparas först när den har gått att öppna.
+async function addPdf(file: File) {
+  const name = file.name.replace(/\.pdf$/i, "");
+  const known = (await listBooks().catch((): Book[] => [])).find(book => book.name === name && book.size === file.size);
+  if (known) return openBook(known);
+  const text = "Då kommer appen ihåg vilken sida du är på och vad som redan är läst. "
+    + `Kopian tar ${megabytes(file.size)} på telefonen och skickas aldrig någonstans.`;
+  const answer = await ask(`Spara ”${name}” i bokhyllan?`, text, { save: "Spara i bokhyllan", read: "Läs utan att spara" });
+  if (!answer) return;
+  await openPdf({ file, number: 1, pages: 1 });
+  if (answer === "save" && pdf?.file === file) await keepPdf(name, pdf, page!);
+}
+async function keepPdf(name: string, mine: OpenPdf, firstPage: HTMLCanvasElement) {
+  const id = crypto.randomUUID(), status = $("status").textContent;
+  $("status").textContent = "Sparar i bokhyllan …";
+  try {
+    await saveBook({ id, name, size: mine.file.size, cover: makeCover(firstPage), number: 1, pages: mine.pages, opened: Date.now() }, mine.file);
+    mine.id = id;
+    if (pdf === mine) keepText();   // man hann läsa sidan eller bläddra medan boken sparades
+    if (mine.number !== 1) rememberPlace({ ...mine, id });
+  } catch (e) {
+    console.warn(e);
+    note("Boken gick inte att spara. Det kan vara ont om plats på telefonen.");
+    if (pdf === mine) $("status").textContent = "Boken gick inte att spara, men du kan läsa den nu.";
+    return;
+  }
+  if (pdf === mine && $("status").textContent === "Sparar i bokhyllan …") $("status").textContent = status;
+  if (!pdf) await refreshLibrary();   // man hann stänga boken
+}
+const rememberPlace = ({ id, number, pages }: OpenPdf & { id: string }) => updateBook(id, { number, pages, opened: Date.now() }).catch(console.warn);
+
+// ---- Öppna ett foto eller en PDF ----
+function onPick(id: string, open: (file: File) => void) {
+  const input = $<HTMLInputElement>(id);
+  input.onchange = () => {
+    const file = input.files?.[0];
+    input.value = "";
+    note("");
+    if (file) open(file);
+  };
+}
+onPick("pdffile", addPdf);
+onPick("photo", async file => {
+  try { showPage(await loadPhoto(file)); }
+  catch { return note("Bilden gick inte att öppna. Prova en annan bild."); }
+  readPage();
+});
+function showPage(canvas: HTMLCanvasElement) {
+  page = canvas;
+  showCanvas(canvas);
+  $("start").hidden = true;
+  $("read").hidden = false;
+}
+
+// I en PDF bläddrar man fram till rätt sida innan den läses, för läsningen tar tid
+async function openPdf(opened: OpenPdf) {
+  pdf = opened;
+  $("start").hidden = true;
+  $("read").hidden = $("pdf").hidden = false;
+  $("clear").ariaLabel = "Stäng boken";
+  await turnTo(opened.number);
+}
+async function turnTo(number: number) {
+  if (turning || !pdf) return;
+  turning = true;
+  const mine = pdf, side = number > pdf.number ? "next" : "previous", turned = number !== pdf.number;
+  forgetText();
+  $("status").textContent = "Svep till rätt sida och tryck på Läs sidan.";
+  // En förberedd sida visas direkt. Visa bara att man måste vänta om det tar tid, annars blinkar det.
+  let text: SavedText | undefined;   // det som redan är läst på sidan
+  let back: Promise<void> | null = null;   // klart när en halvdragen sida har glidit tillbaka
+  const showWaiting = () => {
+    if (pdf !== mine) return;
+    $("status").textContent = "Öppnar sidan …";
+    for (const control of $("pdf").querySelectorAll<HTMLButtonElement | HTMLInputElement>("button, input")) control.disabled = true;
+    if (turned) back = slideBack();
+  };
+  const looking = mine.id ? savedText(mine.id, number).catch(e => { console.warn(e); return undefined; }) : undefined;
+  const waiting = setTimeout(showWaiting, 100);
+  if (!turned) showWaiting();   // boken öppnas, så det finns ingen sida att visa än
+  try {
+    const { canvas, pages } = await getPage(mine.file, number);
+    clearTimeout(waiting);
+    await back;
+    if (pdf === mine && turned) await slideTo(canvas, side);
+    if (pdf !== mine) return;   // PDF:en stängdes under tiden
+    Object.assign(mine, { number, pages });
+    text = await looking;
+    if (pdf !== mine) return;
+    showPage(canvas);
+  } catch (e) {
+    clearTimeout(waiting);
+    if (pdf !== mine) return;
+    console.warn(e);
+    closePage();
+    return note(pdfError(e));
+  }
+  turning = false;
+  showPlace(mine);
+  if (text) showSavedText(text);
+  if (mine.id) rememberPlace({ ...mine, id: mine.id });
+  prepareAround(mine.file, number, mine.pages, (beside, canvas) => placeBeside(canvas, beside > number ? "next" : "previous"));
+}
+// Knapparna, reglaget och sidnumret under sidan
+function showPlace({ number, pages }: OpenPdf) {
+  const numberBox = $<HTMLInputElement>("number"), slider = $<HTMLInputElement>("slider");
+  $("status").textContent = "Svep till rätt sida och tryck på Läs sidan.";
+  $<HTMLButtonElement>("previous").disabled = number === 1;
+  $<HTMLButtonElement>("next").disabled = number === pages;
+  numberBox.disabled = $<HTMLButtonElement>("readpdf").disabled = false;
+  slider.disabled = pages === 1;
+  numberBox.value = String(number);
+  numberBox.max = slider.max = String(pages);
+  slider.value = String(number);   // efter max, annars stannar den på det gamla största talet
+  $("pages").textContent = `av ${pages}`;
+}
+function pdfError(e: unknown) {
+  if (errorName(e) === "PasswordException") return "PDF:en är låst med lösenord och går inte att öppna här.";
+  return "PDF:en gick inte att öppna. Den kan vara skadad eller kopieringsskyddad.";
+}
+// Ett steg framåt eller bakåt i PDF:en. Ger false om det inte finns någon sida där.
+function turnBy(steps: number) {
+  const number = (pdf?.number ?? 0) + steps;
+  if (!pdf || number < 1 || number > pdf.pages) return false;
+  turnTo(number);
+  return true;
+}
+$("previous").onclick = () => turnBy(-1);
+$("next").onclick = () => turnBy(1);
+watchSwipes($("page"), {
+  canSwipe: () => !!pdf && !turning,
+  onDrag: drag,
+  onEnd(direction) {
+    if (!direction || !turnBy(direction === "höger" ? 1 : -1)) slideBack();
+  },
+});
+function turnToWritten() {
+  const box = $<HTMLInputElement>("number");
+  if (!pdf) return;
+  const wanted = Math.min(pdf.pages, Math.max(1, Math.round(box.valueAsNumber) || pdf.number));
+  if (wanted === pdf.number) box.value = String(wanted); else turnTo(wanted);
+}
+$("number").onchange = turnToWritten;
+$("slider").oninput = () => { $<HTMLInputElement>("number").value = $<HTMLInputElement>("slider").value; };
+$("slider").onchange = turnToWritten;
+$("readpdf").onclick = () => { if (turning) return; $<HTMLButtonElement>("readpdf").disabled = true; readPage(); };
+
+// ---- Den lästa texten sparas med boken ----
+function showSavedText(saved: SavedText) {
+  kanji = saved.kanji;
+  attempt = saved.attempt ?? 0;
+  const isOld = saved.wordsVersion !== WORDS_VERSION;
+  bubbles = isOld ? saved.bubbles.map(({ text, box, edited }) => ({ text, box, edited, state: "new" })) : saved.bubbles;
+  $<HTMLButtonElement>("readpdf").disabled = true;
+  showBubbles();
+  $("time").textContent = "Texten är sparad sedan förra gången.";
+  const missing = bubbles.filter(b => !b.words);
+  if (missing.length) lookUpWords(missing);
+}
+function keepText() {
+  if (!pdf?.id || !bubbles.length) return;
+  const list = bubbles.map(({ text, box, edited, words, paused, english, unsure, state }): SavedBubble =>
+    state === "done" ? { text, box, edited, words, paused, state, english, unsure } : { text, box, edited, words, paused, state: "new" });
+  saveText(pdf.id, pdf.number, { bubbles: list, kanji, attempt, wordsVersion: WORDS_VERSION }).catch(console.warn);
+}
+// Sidorna bredvid tar minne som de tunga stegen behöver
+function freeNeighbours() {
+  removeBeside();
+  return keepOnly(pdf ? [pdf.number] : []);
+}
+
+// ---- Läs sidan ----
+async function readPage() {
+  stopTranslator();
+  $("err").hidden = true;
+  $("status").textContent = "Startar …";
+  const began = performance.now(), thisPage = page;
+  if (!thisPage) return;
+  try {
+    await freeNeighbours();
+    if (page !== thisPage) return;
+    const bitmap = await createImageBitmap(thisPage);
+    if (page !== thisPage) return bitmap.close();   // sidan togs bort under tiden
+    const job: ReadJob = { bitmap, attempt };
+    const result = await runJob<ReadResult>("las", job, { step: "läsa sidan", transfer: [bitmap], onStep: text => { $("status").textContent = text; } });
+    bubbles = result.bubbles.map(bubble => ({ ...bubble, state: "new" }));
+  } catch (e) {
+    if (e instanceof Stopped || page !== thisPage) return;
+    console.warn(e);
+    return showError("Läsningen misslyckades. Försök igen.");
+  }
+  if (!bubbles.length) return showError("Jag hittade ingen japansk text." + (pdf ? "" : " Prova en rakare och skarpare bild."));
+  showBubbles();
+  keepText();
+  $("time").textContent = `Sidan lästes på ${secondsSince(began)}.`;
+  show(0);
+  await lookUpWords(bubbles);
+  // Översätt den valda bubblan, men låt telefonen hinna lämna tillbaka minnet först
+  setTimeout(() => {
+    if (page !== thisPage || jobRunning()) return;
+    if (bubbles[current]?.state === "new") translate(bubbles[current]); else warmUpTranslator();
+  }, 1000);
+}
+// Ett nytt försök görs med andra inställningar, se las.ts
+function readAgain() {
+  const samePage = page, next = attempt + 1;
+  forgetText();
+  page = samePage;
+  attempt = next;
+  readPage();
+}
+async function warmUpTranslator() {
+  const began = performance.now();
+  if (translatorReady()) return;
+  try { await startTranslator(); } catch { return; }
+  $("time").textContent += ` Översättaren startade på ${secondsSince(began)}.`;
+}
+const secondsSince = (began: number) => ((performance.now() - began) / 1000).toFixed(1).replace(".", ",") + " s";
+function showError(text: string) {
+  $("status").textContent = "";
+  $("err").querySelector("p")!.textContent = text;
+  $("err").hidden = false;
+}
+
+function showBubbles() {
+  drawBubbles();
+  $("status").textContent = `${bubbles.length} bubblor. Tryck på en, börja med 1.`;
+  $("reread").hidden = false;
+}
+function drawBubbles() {
+  $("page").querySelectorAll(".bub").forEach(button => button.remove());
+  bubbles.forEach(({ text, box }, i) => {
+    const button = el("button", { className: "bub", ariaLabel: `Bubbla ${i + 1}: ${text}`, ariaPressed: String(i === current), onclick: () => select(i) },
+      el("span", { textContent: String(i + 1) }));
+    const percent = (part: number) => part * 100 + "%";
+    Object.assign(button.style, { left: percent(box.x), top: percent(box.y), width: percent(box.w), height: percent(box.h) });
+    $("page").append(button);
+  });
+}
+
+// Släpper texten och allt som pågår. Bilden syns tills en ny sida är på plats.
+function forgetText() {
+  stopSpeaking();
+  page = null; bubbles = []; attempt = 0; current = -1; kanji = {};
+  stopJob();
+  stopTranslator();
+  drawBubbles();
+  $("err").hidden = $("reread").hidden = true;
+  $("status").textContent = $("time").textContent = "";
+  render();
+}
+function closePage() {
+  if (page) page.width = page.height = 0;   // släpper bildminnet direkt
+  forgetText();
+  keepOnly([]);
+  $("page").replaceChildren();
+  pdf = null;
+  turning = false;
+  $("read").hidden = $("pdf").hidden = true;
+  $("clear").ariaLabel = "Ta bort sidan";
+  $("start").hidden = false;
+  scrollTo(0, 0);
+  refreshLibrary();
+}
+$("clear").onclick = closePage;
+$("again").onclick = readAgain;
+$("reread").onclick = async () => {
+  const text = "Sidan har rättningar som du har gjort. De försvinner om sidan läses om.";
+  if (bubbles.some(b => b.edited) && await ask("Läsa om sidan?", text, { keep: "Behåll rättningarna", again: "Läs om sidan" }) !== "again") return;
+  readAgain();
+};
+
+// ---- Ord och översättning ----
+// Slår upp orden i bubblorna i list. Ger ett löfte som alltid blir klart, även om det går fel.
+function lookUpWords(list: Bubble[]) {
+  for (const b of list) { b.words = b.paused = null; b.wordsError = false; b.wordsNode = null; }
+  render();
+  const image = page;
+  if (!image) return Promise.resolve();   // bubblor finns bara när det finns en sida
+  const job: WordsJob = { texts: list.map(b => b.text), columns: list.map(b => columnLengths(grayArea(image, b.box))) };
+  return wordsReady = runJob<WordsResult>("ord", job, { step: "slå upp orden" }).then(result => {
+    Object.assign(kanji, result.kanji);
+    list.forEach((b, i) => { b.words = result.words[i]; b.paused = result.paused[i]; });
+    keepText();
+  }).catch(e => {
+    if (e instanceof Stopped) return;
+    console.warn(e);
+    for (const b of list) b.wordsError = true;
+  }).then(render);
+}
+
+async function translate(b: Bubble) {
+  const attempt = b.attempt = {};   // ett nytt försök gör att svaret på det förra inte används
+  const isCurrent = () => b.attempt === attempt && bubbles.includes(b);
+  b.state = "loading";
+  b.english = "";
+  render();
+  await wordsReady;
+  if (!translatorReady()) await freeNeighbours();
+  if (!isCurrent()) return;
+  try {
+    const onPartial = (partial: string) => { if (isCurrent()) { b.english = partial; showPartial(b); } };
+    const text = b.paused ?? b.text;
+    let english = await translateText(text, onPartial);
+    // Misslyckas den: prova en gång till med tydligt slut, det räcker ibland
+    if (isCurrent() && looksUntranslated(english, b.words ?? [])) english = await translateText(text.replaceAll("、", "。") + "。", onPartial);
+    if (!isCurrent()) return;
+    b.english = english;
+    b.unsure = looksUntranslated(english, b.words ?? []);
+    b.state = "done";
+    keepText();
+  } catch (e) {
+    if (!isCurrent()) return;
+    if (!(e instanceof Stopped)) console.warn(e);
+    b.state = e instanceof Stopped ? "new" : "error";   // avbrutna översätts nästa gång bubblan väljs
+  }
+  render();
+}
+// Översättningen kommer ett ord i taget. Byt bara ut den texten, så att panelen inte hoppar medan man läser.
+function showPartial(b: Bubble) {
+  const node = document.querySelector("#sheet .en");
+  if (bubbles[current] !== b) return;
+  if (node) node.textContent = b.english ?? ""; else render();
+}
+
+// Orden behöver minnet, så översättaren stoppas och startas igen efteråt
+function redoWords(b: Bubble) {
+  stopTranslator();
+  lookUpWords([b]);
+  if (b.state !== "done") translate(b);
+}
+function correct(b: Bubble, text: string) {
+  b.text = text;
+  b.edited = true;
+  b.state = "new";
+  drawBubbles();
+  redoWords(b);
+  keepText();
+}
+
+// ---- Panelen ----
+function select(i: number) {
+  show(i);
+  if (bubbles[i].state === "new") translate(bubbles[i]);
+}
+// Markerar bubblan och öppnar panelen
+function show(i: number) {
+  current = i;
+  drawBubbles();
+  render();
+  $("sheet").scrollTop = 0;
+  scrollToBubble(bubbles[i]);
+}
+function scrollToBubble({ box }: Bubble) {
+  const area = $("page").getBoundingClientRect();
+  const visible = innerWidth < 900 ? innerHeight * .5 : innerHeight;   // på smal skärm täcker panelen nederdelen
+  const calm = matchMedia("(prefers-reduced-motion:reduce)").matches;
+  scrollTo({ top: area.top + scrollY + (box.y + box.h / 2) * area.height - visible / 2, behavior: calm ? "auto" : "smooth" });
+}
+
+let written: Bubble | null = null;   // bubblan vars text man håller på att rätta
+function render() {
+  const sheet = $("sheet"), b: Bubble | undefined = bubbles[current];
+  sheet.hidden = !b;
+  document.body.classList.toggle("open", !!b);
+  if (!b) return sheet.replaceChildren();
+  if (b.editing && written === b && document.getElementById("edit")) return;   // rör inte texten medan den skrivs
+  const scrolled = sheet.scrollTop;
+  sheet.replaceChildren(navigation(), ...(b.editing ? editor(b) : [...original(b), ...translation(b), ...wordSection(b), editButton(b)]));
+  sheet.scrollTop = scrolled;
+}
+type ButtonProps = Partial<HTMLButtonElement>;
+const button = (text: string, onclick: () => void, props: ButtonProps = {}) => el("button", { textContent: text, onclick, ...props });
+const iconButton = (name: string, label: string, onclick: () => void, props: ButtonProps = {}) => el("button", { ariaLabel: label, onclick, ...props }, icon(name));
+const row = (...children: (Node | string)[]) => el("div", { className: "row" }, ...children);
+
+// Nästa bubbla är åt vänster, för man läser från höger till vänster
+function navigation() {
+  return el("div", { id: "nav" },
+    iconButton("left", "Nästa bubbla", () => select(current + 1), { disabled: current === bubbles.length - 1 }),
+    el("b", { textContent: `${current + 1} av ${bubbles.length}` }),
+    iconButton("right", "Förra bubblan", () => select(current - 1), { disabled: current === 0 }),
+    iconButton("close", "Stäng", () => { stopSpeaking(); current = -1; drawBubbles(); render(); }));
+}
+function original(b: Bubble) {
+  const out: HTMLElement[] = [
+    el("p", { lang: "ja", className: "jp" }, ...(b.words ? sentence(b.words, kanji) : [b.text])),
+    row(listenButton(b.text, "Lyssna på hela repliken")),
+    legend(),
+  ];
+  if (b.edited) out.push(el("small", { textContent: "Rättad av dig." }));
+  return out;
+}
+function translation(b: Bubble) {
+  const english = (text: string) => el("p", { lang: "en", className: "en", textContent: text });
+  if (b.state === "done") {
+    const out = [el("h2", { textContent: "Ungefär på engelska" }), english(b.english || "Översättningen blev tom.")];
+    if (b.unsure) out.push(el("p", { className: "from", textContent: "Översättaren klarade inte hela repliken. Lita hellre på orden nedanför." }));
+    return out;
+  }
+  if (b.state === "error") return [el("p", { textContent: "Översättningen misslyckades. Försök igen." }), row(button("Försök igen", () => translate(b)))];
+  if (b.state !== "loading") return [];
+  const status = el("p", { textContent: translatorReady() ? "Översätter …" : "Startar översättaren …" });
+  return b.english ? [english(b.english), status] : [status];
+}
+function wordSection(b: Bubble) {
+  const title = el("h2", { textContent: "Ord för ord" });
+  if (b.wordsError) return [title, el("p", { textContent: "Orden kunde inte slås upp." }), row(button("Försök igen", () => redoWords(b)))];
+  if (!b.words) return [title, el("p", { textContent: "Slår upp orden …" })];
+  b.wordsNode ??= wordList(b.words, kanji);   // sparas, så att det man har fällt ut förblir öppet
+  return [title, b.wordsNode];
+}
+function editButton(b: Bubble) {
+  return row(el("button", { className: "edit", onclick: () => { b.editing = true; render(); $("edit").focus(); } }, icon("pen"), "Rätta texten"));
+}
+function editor(b: Bubble) {
+  const box = el("textarea", { id: "edit", lang: "ja", rows: 3, value: b.text, ariaLabel: "Rätta den japanska texten" });
+  written = b;
+  const close = () => { b.editing = false; written = null; };
+  const save = () => {
+    const text = box.value.trim();
+    if (!text) return box.focus();
+    close();
+    if (text === b.text) render(); else correct(b, text);
+  };
+  return [box, row(button("Spara och översätt", save, { className: "main" }), button("Ångra", () => { close(); render(); }))];
+}
+
+start();

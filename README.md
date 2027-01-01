@@ -2,7 +2,7 @@
 
 Webbapp som läser japansk manga på enheten, från ett foto, en bild eller en PDF: hittar pratbubblor, läser texten, förklarar varje ord och översätter till engelska. Inget lämnar enheten. Foton sparas inte, men PDF:er kan sparas i appens egen bokhylla. Det finns tre utseenden att välja mellan: Bläck, Bokhylla och Veckotidning.
 
-Appen är statiska filer och behöver en https-adress. Prova lokalt: `python3 -m http.server` och öppna `http://localhost:8000`. Modellerna (cirka 343 MB) sparas på enheten första gången: läsmodellen från Hugging Face, resten från den här mappen.
+Appen behöver en https-adress. Prova lokalt: `npm ci` en gång, sedan `npm start`, och öppna `http://localhost:8000`. Det kräver Node 22 eller senare och Python 3. När `main` ändras bygger och publicerar GitHub appen av sig själv. Modellerna (cirka 343 MB) sparas på enheten första gången: läsmodellen från Hugging Face, resten från den här mappen.
 
 Regler och arbetssätt för den som ändrar koden står i `AGENTS.md`.
 
@@ -12,7 +12,10 @@ Regler och arbetssätt för den som ändrar koden står i `AGENTS.md`.
 |---|---|
 | **Webbapp på hemskärmen** | fungerar på mobilen utan App Store och går att spara för att köras utan nät |
 | **Allt körs på enheten** | bilder lämnar aldrig telefonen, och appen behöver ingen tjänst, nyckel eller betalning |
-| **Vanlig JavaScript, inget ramverk eller byggsteg** | appen har få skärmar, och koden körs precis som den är skriven. Blir skärmarna fler är Preact ett alternativ |
+| **TypeScript** | typerna visar vilka data som skickas mellan filerna, och fel hittas innan appen publiceras |
+| **Inget ramverk** | appen har få skärmar. Blir de fler är Preact ett alternativ |
+| **Bara TypeScripts egen kompilator som byggsteg** | varje fil i `src/` blir en fil i `dist/`, så det går lätt att se vad som körs. Ett större byggverktyg, som Vite, skulle tillföra mer att förstå men inget som appen behöver |
+| **GitHub Actions** publicerar | webbläsare kan inte köra TypeScript, så appen måste byggas först. Ett fel i bygget stoppar publiceringen |
 | **Tunga steg i egna arbetare (web workers), en i taget** | skärmen låser sig inte, och telefonens minne räcker bara till en modell åt gången |
 | **comic-text-detector** hittar bubblorna | tränad på serier |
 | **manga-ocr** läser texten | tränad på manga och klarar lodrät text och furigana |
@@ -22,7 +25,7 @@ Regler och arbetssätt för den som ändrar koden står i `AGENTS.md`.
 | **PDF.js** öppnar PDF:er | Mozillas öppna bibliotek, fungerar utan nät. PDF är för krångligt att tolka med egen kod |
 | **Nästa och förra sidan ritas i förväg** | det går att bläddra utan väntan. De släpps innan texten läses, för då behövs minnet |
 | **IndexedDB** för bokhyllan | webbläsarens egen databas, klarar stora filer utan att läsa in dem i minnet. En webbapp på iPhone kan inte öppna originalet igen själv, så PDF:en sparas som kopia. Läst text och översättningar sparas med boken, så att sidan inte behöver läsas igen |
-| **Ikonerna ritas som SVG i `index.html`** | de få ikoner som behövs, utan bibliotek. De tar färg efter utseendet |
+| **Ikonerna ritas som SVG i `public/index.html`** | de få ikoner som behövs, utan bibliotek. De tar färg efter utseendet |
 | **Tre utseenden som egna CSS-filer** | samma sida och kod för alla. Varje skin sätter bara färger, typsnitt och form |
 | **Typsnitt med bara latinska bokstäver** | cirka 80 kB i stället för flera MB. Japanska tecken tas från telefonens egna typsnitt |
 | **Kuromoji** delar upp texten i ord | färdigt bibliotek som fungerar utan nät |
@@ -33,51 +36,68 @@ Regler och arbetssätt för den som ändrar koden står i `AGENTS.md`.
 
 ## Filer
 
+`src/` är koden och `public/` är filer som följer med oförändrade. Bygget lägger ihop båda i `dist/`, som är den färdiga appen.
+
 | Fil | Gör |
 |---|---|
-| **Skärmen** | |
+| **`src/`** | |
+| `app.ts` | styr skärmen: nedladdning, bokhyllan, sidan med bubblor, panelen och rättning av text |
+| `sw.ts` | sparar appens filer så att den startar utan nät |
+| **`src/components/`** | **det som syns på skärmen** |
+| `blad.ts` | visar sidan och låter sidorna bredvid glida in |
+| `fraga.ts` | en fråga med knappar, till exempel innan en bok tas bort |
+| `hylla.ts` | visar bokhyllan på startsidan |
+| `ordkort.ts` | bygger det som visas om varje ord: färger, teckenrutor, betydelser, kanji |
+| `rost.ts` | läser upp med telefonens egen röst |
+| `skin.ts` | byter utseende och minns valet |
+| `stortecken.ts` | visar ett tecken stort och ritar det streck för streck |
+| `svep.ts` | känner av när ett finger drar i sidled |
+| **`src/services/`** | **hämtar, sparar och startar arbete** |
+| `arbetare.ts` | startar och stoppar arbetarna, en i taget, och minns vilket steg som pågick om appen kraschar |
+| `bocker.ts` | sparar, hämtar och tar bort böcker och deras lästa text |
+| `forbered.ts` | ritar nästa och förra sidan i bakgrunden |
+| `modeller.ts` | modellernas adresser, storlekar och lagring |
+| `sida.ts` | gör en bild av ett foto eller av en sida i en PDF |
+| **`src/workers/`** | **tunga steg, som körs vid sidan av skärmen** |
+| `las.ts` | hittar bubblor och läser texten |
+| `ord.ts` | delar upp replikerna och söker igenom ordlistorna |
+| `oversatt.ts` | översätter från japanska till engelska |
+| **`src/language/`** | **japanskan** |
+| `arord.ts` | skiljer ord från skiljetecken |
+| `grammatik.ts` | svenska förklaringar av partiklar, ändelser och småord |
+| `kana.ts` | sorts tecken, ljudet i latinska bokstäver och läsningen ovanför kanji |
+| `kanjilasning.ts` | delar upp ett ords läsning på dess kanji |
+| `ordanalys.ts` | sätter ihop böjningar med sitt ord och förklarar varje ord |
+| `ordbok.ts` | läser ordlistans rader och väljer den post som passar bäst |
+| `oversattkoll.ts` | känner igen en översättning som inte lyckades |
+| `pauser.ts` | sätter ut pauser i repliken innan den översätts |
+| **`src/layout/`** | **hur sidan är uppbyggd** |
+| `ordning.ts` | läsordningen: letar mellanrum mellan serierutorna, även på sneda foton |
+| `spalter.ts` | hittar spalterna i bilden och märker orden som börjar en ny rad |
+| **`src/utils/`** | **små hjälpfunktioner** |
+| `adress.ts` | hela adressen till en fil i appen |
+| `dom.ts` | bygger delar av sidan |
+| `fel.ts` | texten i ett fel |
+| `rader.ts` | läser de packade ordlistorna rad för rad |
+| **`src/types/`** | **typer, blir ingen kod i appen** |
+| `types.ts` | datat som skickas mellan filerna: bubblor, ord, böcker |
+| `vendor/` | typer för de färdiga biblioteken, bara det appen använder |
+| **`public/`** | |
 | `index.html`, `stil.css` | sidans innehåll och det som är lika i alla utseenden |
 | `skin-black.css`, `skin-bokhylla.css`, `skin-veckotidning.css` | färger, typsnitt och form för varje utseende. `black` är Bläck |
-| `skin.js` | byter utseende och minns valet |
-| `app.js` | styr skärmen: nedladdning, bokhyllan, sidan med bubblor, panelen och rättning av text |
-| `hylla.js` | visar bokhyllan på startsidan |
-| `fraga.js` | en fråga med knappar, till exempel innan en bok tas bort |
-| `sida.js` | gör en bild av ett foto eller av en sida i en PDF |
-| `svep.js` | känner av när ett finger drar i sidled |
-| `blad.js` | visar sidan och låter sidorna bredvid glida in |
-| `forbered.js` | ritar nästa och förra sidan i bakgrunden |
-| `stortecken.js` | visar ett tecken stort och ritar det streck för streck |
-| `rader.js` | läser de packade ordlistorna rad för rad |
-| `spalter.js` | hittar spalterna i bilden och märker orden som börjar en ny rad |
-| `pauser.js` | sätter ut pauser i repliken innan den översätts |
-| `oversattkoll.js` | känner igen en översättning som inte lyckades |
-| `kanjilasning.js` | delar upp ett ords läsning på dess kanji |
-| `ordkort.js` | bygger det som visas om varje ord: färger, teckenrutor, betydelser, kanji |
-| `rost.js` | läser upp med telefonens egen röst |
-| `dom.js` | små hjälpfunktioner för att bygga sidan |
-| **Tunga steg** | |
-| `arbetare.js` | startar och stoppar arbetarna, en i taget, och minns vilket steg som pågick om appen kraschar |
-| `las.js` | arbetare: hittar bubblor och läser texten |
-| `ordning.js` | läsordningen: letar mellanrum mellan serierutorna, även på sneda foton |
-| `ord.js` | arbetare: delar upp replikerna och söker igenom ordlistorna |
-| `oversatt.js` | arbetare: översätter från japanska till engelska |
-| **Japanskan** | |
-| `ordanalys.js` | sätter ihop böjningar med sitt ord och förklarar varje ord |
-| `ordbok.js` | läser ordlistans rader och väljer den post som passar bäst |
-| `grammatik.js` | svenska förklaringar av partiklar, ändelser och småord |
-| `kana.js` | sorts tecken, ljudet i latinska bokstäver och läsningen ovanför kanji |
-| **Lagring och installation** | |
-| `modeller.js` | modellernas adresser, storlekar och lagring |
-| `bocker.js` | sparar, hämtar och tar bort böcker och deras lästa text |
-| `sw.js` | sparar appens filer så att den startar utan nät |
 | `manifest.webmanifest`, `ikon-180.png`, `ikon-mork.png` | namn och ikon på hemskärmen |
-| **Mappar** | |
 | `models/` | bubbelmodell, teckenlista, översättare och ordlistor |
 | `vendor/` | färdiga bibliotek, oförändrade: ONNX Runtime Web, Transformers.js, PDF.js och Kuromoji |
 | `typsnitt/` | Dela Gothic One, Reggae One, Shippori Mincho B1 och Zen Kaku Gothic New |
+| **Övrigt** | |
+| `package.json`, `tsconfig.json`, `tsconfig.sw.json` | kommandon och inställningar för TypeScript. `sw.ts` har egna, för den körs utanför sidan |
+| `.github/workflows/publicera.yml` | bygger och publicerar appen |
 | `verktyg/` | `bygg_ordlista.py` gör `models/ordbok/`, `bygg_streck.py` gör `models/streck.tsv.gz`, `ikon.svg` är källan till ikonerna |
 
 ## Modeller och licenser
+
+`models/`, `vendor/` och `typsnitt/` ligger i `public/`.
+
 - `models/bubblor.onnx`: comic-text-detector (GPL-3.0), ändrad: bara delen som ger textrutor är kvar.
 - manga-ocr (Apache-2.0), hämtas från Hugging Face.
 - `models/oversattare/`: LFM2-350M-ENJP-MT från Liquid AI (LFM Open License v1.0, se `LICENSE` där, med gräns för kommersiell användning). **Ändrad:** ordlistan är packad till 4 bitar, positionstabellen kortad och bara sista ordets sannolikheter räknas ut. Vikterna är delade i filer om 30 MB.
@@ -86,5 +106,5 @@ Regler och arbetssätt för den som ändrar koden står i `AGENTS.md`.
 - `models/streck.tsv.gz`: gjord av KanjiVG r20240807, © Ulrich Apel (CC BY-SA 3.0), https://kanjivg.tagaini.net. **Ändrad:** bara japanska tecken, avrundad och omgjord till textrader med `verktyg/bygg_streck.py`. Filen har samma licens.
 - `vendor/pdfjs/`: PDF.js 6.5.438 (Apache-2.0, Mozilla), den varianten som även klarar äldre webbläsare, med teckentabeller för japanska. Licenserna ligger i mappen.
 - `vendor/kuromoji/`: kuromoji.js 0.1.2 (Apache-2.0) med ordlistan IPADIC (se `NOTICE.md` där).
-- `typsnitt/`: SIL Open Font License 1.1, se `OFL.txt` där. Hämtade oförändrade från Fontsource, bara de latinska delarna. Tecknen ド, ン, 週 och 刊 i `index.html` är ritade av Reggae One.
+- `typsnitt/`: SIL Open Font License 1.1, se `OFL.txt` där. Hämtade oförändrade från Fontsource, bara de latinska delarna. Tecknen ド, ン, 週 och 刊 i `public/index.html` är ritade av Reggae One.
 - Appens egen kod: GPL-3.0, se `LICENSE`.

@@ -1,0 +1,13 @@
+{
+  "name": "manga-helper-app",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "check": "tsc --noEmit && tsc -p tsconfig.sw.json --noEmit",
+    "build": "rm -rf dist && cp -r public dist && tsc && tsc -p tsconfig.sw.json",
+    "start": "npm run build && python3 -m http.server -d dist"
+  },
+  "devDependencies": {
+    "typescript": "^7.1.2"
+  }
+}
