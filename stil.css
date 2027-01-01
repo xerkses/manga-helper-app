@@ -49,6 +49,24 @@ button,.pick {
   border-color: var(--hit-edge);
   color: var(--hit-ink);
 }
+.icon {
+  display: inline-block;
+  flex: none;
+  width: 26px;
+  height: 26px;
+  vertical-align: middle;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+/* Mellanrum till texten bredvid */
+.pick .icon,
+#readpdf .icon,
+.edit .icon {
+  margin-right: 8px;
+}
 button:disabled {
   opacity: .4;
   cursor: default;
@@ -304,6 +322,9 @@ dialog button {
   align-items: center;
   font-weight: 700;
   flex: 1;
+}
+#clear {
+  padding: 6px 13px;
 }
 #frame {
   max-width: 900px;

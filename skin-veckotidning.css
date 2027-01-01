@@ -108,8 +108,11 @@
   .pick {
     min-height: 92px;
     font: 400 clamp(17px,5vw,21px)/1.15 Dela;
-    text-align: center;
+    flex-direction: column;
     background: radial-gradient(#ff9db0 1.7px,transparent 2px) 0 0/8px 8px,#fff1f3;
+  }
+  .pick .icon {
+    margin: 0 0 6px;
   }
   .pick.main {
     background: #ff4f3f;

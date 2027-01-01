@@ -43,8 +43,8 @@
 <div id="latest" hidden></div>
 <ul id="shelf" aria-label="Fler böcker" hidden></ul>
 <div id="pick">
-<label class="pick main">Öppna PDF<input type="file" id="pdffile" accept="application/pdf"></label>
-<label class="pick">Fota sida<input type="file" id="photo" accept="image/*"></label>
+<label class="pick main"><svg class="icon" aria-hidden="true"><use href="#i-book"/></svg>Öppna PDF<input type="file" id="pdffile" accept="application/pdf"></label>
+<label class="pick"><svg class="icon" aria-hidden="true"><use href="#i-camera"/></svg>Fota sida<input type="file" id="photo" accept="image/*"></label>
 </div>
 </div>
 
@@ -54,16 +54,16 @@
 <h2>Modellerna</h2><p>Behövs för att läsa och översätta utan nät.</p><button id="remove">Ta bort modellerna</button>
 <small class="src">Foton sparas aldrig. Ordförklaringarna bygger på JMdict och KANJIDIC2 från <a href="https://www.edrdg.org/">EDRDG</a>, licens CC BY-SA 4.0.</small>
 </details>
-<small id="version">Version 0.16.0</small>
+<small id="version">Version 0.17.0</small>
 </main>
 
 <main id="read" hidden>
-<div id="bar"><span id="status" role="status"></span><button id="clear">Ta bort sidan</button></div>
+<div id="bar"><button id="clear" aria-label="Ta bort sidan"><svg class="icon" aria-hidden="true"><use href="#i-back"/></svg></button><span id="status" role="status"></span></div>
 <div id="err" role="alert" hidden><p></p><button id="again">Försök igen</button></div>
 <div id="frame"><div id="page"></div></div>
 <div id="pdf" hidden>
 <input type="range" id="slider" dir="rtl" min="1" aria-label="Bläddra i boken">
-<div class="row"><button id="next">‹ Nästa</button><button id="readpdf" class="main">Läs sidan</button><button id="previous">Förra ›</button></div>
+<div class="row"><button id="next" aria-label="Nästa sida"><svg class="icon" aria-hidden="true"><use href="#i-left"/></svg></button><button id="readpdf" class="main"><svg class="icon" aria-hidden="true"><use href="#i-scan"/></svg>Läs sidan</button><button id="previous" aria-label="Förra sidan"><svg class="icon" aria-hidden="true"><use href="#i-right"/></svg></button></div>
 <label>Sida <input type="number" id="number" min="1" inputmode="numeric"> <span id="pages"></span></label>
 </div>
 <small id="time"></small>
@@ -71,5 +71,17 @@
 
 <section id="sheet" aria-label="Översättning" hidden></section>
 <dialog id="ask"></dialog>
+<!-- Ikonerna på knapparna. Används med <use> här och med icon() i dom.js. -->
+<svg hidden>
+<symbol id="i-back" viewBox="0 0 24 24"><path d="M20 12H5M11 5l-7 7 7 7"/></symbol>
+<symbol id="i-left" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></symbol>
+<symbol id="i-right" viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></symbol>
+<symbol id="i-close" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
+<symbol id="i-scan" viewBox="0 0 24 24"><path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3M8 9.5h8M8 14.5h5"/></symbol>
+<symbol id="i-book" viewBox="0 0 24 24"><path d="M12 6.5C10 5 7 4.5 3.5 4.5V18c3.5 0 6.5.5 8.5 2 2-1.5 5-2 8.5-2V4.5C17 4.5 14 5 12 6.5zM12 6.5V20"/></symbol>
+<symbol id="i-camera" viewBox="0 0 24 24"><path d="M3.5 8h4L9 5.5h6L16.5 8h4v11h-17z"/><circle cx="12" cy="13" r="3.5"/></symbol>
+<symbol id="i-sound" viewBox="0 0 24 24"><path d="M4 9.5v5h3.5l4.5 4v-13l-4.5 4zM15.5 9a4.5 4.5 0 0 1 0 6M18 6.5a8 8 0 0 1 0 11"/></symbol>
+<symbol id="i-pen" viewBox="0 0 24 24"><path d="M4 20l1-4.5L16.5 4 20 7.5 8.5 19zM14 6.5l3.5 3.5"/></symbol>
+</svg>
 <script type="module" src="app.js"></script>
 </body></html>

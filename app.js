@@ -1,7 +1,7 @@
 // Skärmen: nedladdning, sidan med bubblor och panelen för den valda bubblan
 import { Stopped, jobRunning, runJob, startTranslator, stopJob, stopTranslator, takeCrashedStep, translateText, translatorReady } from "./arbetare.js";
 import { bookFile, listBooks, removeAllBooks, removeBook, saveBook, savedText, saveText, updateBook } from "./bocker.js";
-import { $, el, megabytes } from "./dom.js";
+import { $, el, icon, megabytes } from "./dom.js";
 import { ask } from "./fraga.js";
 import { showLibrary } from "./hylla.js";
 import { download, missingFiles, removeModels, removeOld } from "./modeller.js";
@@ -166,7 +166,7 @@ async function openPdf(opened) {
   pdf = opened;
   $("start").hidden = true;
   $("read").hidden = $("pdf").hidden = false;
-  $("clear").textContent = "Stäng boken";
+  $("clear").ariaLabel = "Stäng boken";
   await turnTo(pdf.number);
 }
 async function turnTo(number) {
@@ -340,7 +340,7 @@ function closePage() {
   pdf = null;
   turning = false;
   $("read").hidden = $("pdf").hidden = true;
-  $("clear").textContent = "Ta bort sidan";
+  $("clear").ariaLabel = "Ta bort sidan";
   $("start").hidden = false;
   scrollTo(0, 0);
   refreshLibrary();
@@ -435,14 +435,15 @@ function render() {
   sheet.scrollTop = scrolled;
 }
 const button = (text, onclick, props = {}) => el("button", { textContent: text, onclick, ...props });
+const iconButton = (name, label, onclick, props = {}) => el("button", { ariaLabel: label, onclick, ...props }, icon(name));
 const row = (...children) => el("div", { className: "row" }, ...children);
 
 function navigation() {
   return el("div", { id: "nav" },
-    button("Förra", () => select(current - 1), { disabled: current === 0 }),
+    iconButton("left", "Förra bubblan", () => select(current - 1), { disabled: current === 0 }),
     el("b", { textContent: `${current + 1} av ${bubbles.length}` }),
-    button("Nästa", () => select(current + 1), { disabled: current === bubbles.length - 1 }),
-    button("Stäng", () => { stopSpeaking(); current = -1; drawBubbles(); render(); }));
+    iconButton("right", "Nästa bubbla", () => select(current + 1), { disabled: current === bubbles.length - 1 }),
+    iconButton("close", "Stäng", () => { stopSpeaking(); current = -1; drawBubbles(); render(); }));
 }
 function original(b) {
   const out = [
@@ -469,7 +470,7 @@ function wordSection(b) {
   return [title, b.wordsNode];
 }
 function editButton(b) {
-  return row(button("Rätta texten", () => { b.editing = true; render(); $("edit").focus(); }));
+  return row(el("button", { className: "edit", onclick: () => { b.editing = true; render(); $("edit").focus(); } }, icon("pen"), "Rätta texten"));
 }
 function editor(b) {
   const box = el("textarea", { id: "edit", lang: "ja", rows: 3, value: b.text, bubble: b, ariaLabel: "Rätta den japanska texten" });

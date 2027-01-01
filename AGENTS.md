@@ -12,6 +12,7 @@ Webbapp för mobilen som hjälper en nybörjare att läsa japansk manga: fota en
 - **Bilder och text lämnar aldrig enheten.** Foton finns bara i minnet och släpps när sidan tas bort. PDF:er sparas i bokhyllan bara om användaren väljer det, och går alltid att ta bort, en i taget eller alla. Läst text, rättningar och översättningar sparas med boken och tas bort med den. Ingen analys, inga API-nycklar.
 - **Språk:** gränssnitt, partiklar, böjningar och småord förklaras på svenska. Översättning, ord och kanji är på engelska.
 - Läsordning: rad för rad, höger till vänster. I böcker ligger nästa sida till vänster, så man sveper åt höger för att gå framåt.
+- **Knappar:** bara ikon där symbolen är självklar (pilar, kryss, högtalare), annars ikon och text. En knapp med bara ikon ska ha `aria-label`. Viktiga val i frågor har alltid text.
 - **Tre utseenden** att välja mellan: Bläck (förvalt), Bokhylla och Veckotidning. Alla ska ha samma funktioner.
 - Användaren ska kunna rätta texten om den lästs fel.
 - **Checka in och pusha bara när användaren ber om det.** Allt på `main` publiceras direkt på webben.

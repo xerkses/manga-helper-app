@@ -22,6 +22,7 @@ Regler och arbetssätt för den som ändrar koden står i `AGENTS.md`.
 | **PDF.js** öppnar PDF:er | Mozillas öppna bibliotek, fungerar utan nät. PDF är för krångligt att tolka med egen kod |
 | **Nästa och förra sidan ritas i förväg** | det går att bläddra utan väntan. De släpps innan texten läses, för då behövs minnet |
 | **IndexedDB** för bokhyllan | webbläsarens egen databas, klarar stora filer utan att läsa in dem i minnet. En webbapp på iPhone kan inte öppna originalet igen själv, så PDF:en sparas som kopia. Läst text och översättningar sparas med boken, så att sidan inte behöver läsas igen |
+| **Ikonerna ritas som SVG i `index.html`** | de få ikoner som behövs, utan bibliotek. De tar färg efter utseendet |
 | **Tre utseenden som egna CSS-filer** | samma sida och kod för alla. Varje skin sätter bara färger, typsnitt och form |
 | **Typsnitt med bara latinska bokstäver** | cirka 80 kB i stället för flera MB. Japanska tecken tas från telefonens egna typsnitt |
 | **Kuromoji** delar upp texten i ord | färdigt bibliotek som fungerar utan nät |

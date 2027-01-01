@@ -1,5 +1,5 @@
 // Uppläsning med enhetens egen röst. Röster som skickar texten till en server används inte.
-import { el } from "./dom.js";
+import { el, icon } from "./dom.js";
 
 const synth = window.speechSynthesis;
 synth?.getVoices();   // en del webbläsare hämtar listan först när någon frågar
@@ -22,7 +22,7 @@ function speak(text) {
 }
 
 export function listenButton(text, label) {
-  const button = el("button", { className: "listen", textContent: "Lyssna", ariaLabel: label });
+  const button = el("button", { className: "listen", ariaLabel: label }, icon("sound"));
   button.onclick = () => {
     if (!speak(text)) button.replaceWith(el("small", { textContent: "Enheten saknar en egen japansk röst." }));
   };
