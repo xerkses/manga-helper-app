@@ -331,7 +331,7 @@ function showSavedText(saved: SavedText) {
   kanji = saved.kanji;
   attempt = saved.attempt ?? 0;
   const isOld = saved.wordsVersion !== WORDS_VERSION;
-  bubbles = isOld ? saved.bubbles.map(({ text, box, edited }) => ({ text, box, edited, state: "new" })) : saved.bubbles;
+  bubbles = isOld ? saved.bubbles.map(({ text, box, guessed, edited }) => ({ text, box, guessed, edited, state: "new" })) : saved.bubbles;
   showBubbles();
   $("time").textContent = "Texten är redan läst.";
   const missing = bubbles.filter(b => !b.words);
@@ -340,8 +340,8 @@ function showSavedText(saved: SavedText) {
 }
 function keepText() {
   if (!pdf?.id || !bubbles.length) return;
-  const list = bubbles.map(({ text, box, edited, words, paused, english, unsure, state }): SavedBubble =>
-    state === "done" ? { text, box, edited, words, paused, state, english, unsure } : { text, box, edited, words, paused, state: "new" });
+  const list = bubbles.map(({ text, box, guessed, edited, words, paused, english, unsure, state }): SavedBubble =>
+    state === "done" ? { text, box, guessed, edited, words, paused, state, english, unsure } : { text, box, guessed, edited, words, paused, state: "new" });
   saveText(pdf.id, pdf.number, { bubbles: list, kanji, attempt, wordsVersion: WORDS_VERSION }).catch(console.warn);
 }
 // Sidorna bredvid tar minne som de tunga stegen behöver
@@ -592,6 +592,7 @@ async function retryTranslation(b: Bubble) {
 function correct(b: Bubble, text: string) {
   b.text = text;
   b.edited = true;
+  b.guessed = false;
   b.state = "new";
   drawBubbles();
   redoWords(b);
@@ -656,7 +657,9 @@ const button = (text: string, onclick: () => void, props: ButtonProps = {}) => e
 const row = (...children: (Node | string)[]) => el("div", { className: "row" }, ...children);
 
 function original(b: Bubble) {
-  return [el("div", { className: "line" },
+  const warning = el("div", { className: "warning" }, el("span", { textContent: "Osäker läsning. Jämför med bilden." }));
+  if (!reading) warning.append(button("Rätta", startEditing, { ariaLabel: "Rätta texten" }));
+  return [...(b.guessed ? [warning] : []), el("div", { className: "line" },
     el("p", { lang: "ja", className: "jp" }, ...(b.words ? sentence(b.words, kanji) : [b.text])),
     listenButton(b.text, "Lyssna på hela repliken"))];
 }

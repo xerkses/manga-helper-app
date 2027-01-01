@@ -31,14 +31,14 @@ export interface Kanji { meaning: string; on: string; kun: string }
 export type KanjiMap = Record<string, Kanji>;
 
 // ---- Bubblor ----
-export interface ReadBubble { text: string; box: Box }
+export interface ReadBubble { text: string; box: Box; guessed?: boolean }   // guessed: läsmodellen var osäker på texten
 export interface SavedBubble extends ReadBubble {
   state: "new" | "loading" | "done" | "error";   // hur långt översättningen har kommit
   edited?: boolean;          // rättad av användaren
   words?: Part[] | null;
   paused?: string | null;    // texten med pauser, som översättaren får
   english?: string;
-  unsure?: boolean;
+  unsure?: boolean;          // översättaren klarade inte hela repliken
 }
 export interface Bubble extends SavedBubble {
   attempt?: object;          // byts vid varje nytt försök att översätta

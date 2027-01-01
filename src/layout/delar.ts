@@ -51,10 +51,11 @@ export function findRows({ gray, w, h }: GrayImage): Box[] {
   const perRow = Array.from({ length: h }, (_, y) => share(w, x => ink[y * w + x])), least = Math.max(.01, .15 * Math.max(...perRow));
   const rows = runs(h, y => perRow[y] > least), tallest = Math.max(...rows.map(r => r.to - r.from));
   return rows.filter(r => r.to - r.from > tallest * .5).map(({ from, to }) => {   // lägre rader är furigana
-    const y = Math.max(0, from - 3), height = Math.min(h, to + 3) - y;
+    const air = (to - from) * .2;   // utan luft runt tecknen läses de lätt fel
+    const y = Math.floor(Math.max(0, from - air)), height = Math.ceil(Math.min(h, to + air)) - y;
     const filled = runs(w, x => share(height, i => ink[(y + i) * w + x]) > .05);
-    const x = Math.max(0, (filled[0]?.from ?? 0) - 4);
-    return { x, y, w: Math.min(w, (filled.at(-1)?.to ?? w) + 4) - x, h: height };
+    const x = Math.max(0, Math.floor((filled[0]?.from ?? 0) - air * 1.5));
+    return { x, y, w: Math.min(w, Math.ceil((filled.at(-1)?.to ?? w) + air * 1.5)) - x, h: height };
   });
 }
 export function rowCuts(row: GrayImage): Cuts {

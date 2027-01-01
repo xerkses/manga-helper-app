@@ -69,23 +69,24 @@ function inOrder(bitmap: ImageBitmap, boxes: Box[]) {
   return readingOrder(small, { gray, w, h }).map(b => b.box);
 }
 
-async function readBubble(bitmap: ImageBitmap, b: Box, m: Reader, margin: number) {
+// Ger oftast en text. Vågrät text som måste delas i rader, som på omslag, ger en per rad.
+async function readBubble(bitmap: ImageBitmap, b: Box, m: Reader, margin: number): Promise<Piece[]> {
   const pad = Math.max(4, margin * Math.min(b.w, b.h));
   const x = Math.floor(Math.max(0, b.x - pad)), y = Math.floor(Math.max(0, b.y - pad));
   const w = Math.floor(Math.min(bitmap.width, b.x + b.w + pad) - x), h = Math.floor(Math.min(bitmap.height, b.y + b.h + pad) - y);
   const box = { x, y, w, h }, whole = await readText(bitmap, box, m);
-  if (whole.sureness > SURE || isMostlyLatin(whole.text)) return whole;
+  if (whole.sureness > SURE || isMostlyLatin(whole.text)) return [{ ...whole, box: b }];
 
   const image = grayPart(bitmap, box);
-  if (!isHorizontal(box)) return readHalves(bitmap, box, 0, w, columnCuts(image), whole, m);
-  const straight = straighten(bitmap, box, findTilt(image)), rows: Reading[] = [];
+  if (!isHorizontal(box)) return [{ ...await readHalves(bitmap, box, 0, w, columnCuts(image), whole, m), box: b }];
+  const tilt = findTilt(image), straight = straighten(bitmap, box, tilt), rows: Piece[] = [];
   for (const row of findRows(grayPart(straight, { x: 0, y: 0, w, h }))) {
-    rows.push(await readHalves(straight, row, 0, row.w, rowCuts(grayPart(straight, row)), await readText(straight, row, m), m));
+    const reading = await readHalves(straight, row, 0, row.w, rowCuts(grayPart(straight, row)), await readText(straight, row, m), m);
+    const sunk = tilt * (row.x + row.w / 2 - w / 2);   // så långt flyttades raden när den rätades upp
+    rows.push({ ...reading, box: { ...row, x: x + row.x, y: y + row.y + sunk } });
   }
   straight.close();
-  // Raderna måste vara tydligt säkrare, för en kort titel läses ofta bättre hel
-  const joined = join(rows);
-  return joined.sureness > whole.sureness + .04 ? joined : whole;
+  return join(rows).sureness > whole.sureness ? rows : [{ ...whole, box: b }];
 }
 // Klipper ut rutan och skjuter den i höjdled, så att lutande rader blir raka
 function straighten(bitmap: ImageBitmap, { x, y, w, h }: Box, tilt: number) {
@@ -121,6 +122,7 @@ const LIKELY = .75;   // ur engelsk text har påhittad japanska legat under det
 const GUESS = .5;   // under det har texten varit ren gissning
 const SURE = .9;   // rätt lästa bubblor ligger oftast på .95 och uppåt
 interface Reading { text: string; sureness: number; length: number }   // sureness är medelvärdet för tecknen, 0 till 1
+interface Piece extends Reading { box: Box }
 async function readText(bitmap: ImageBitmap, { x, y, w, h }: Box, m: Reader): Promise<Reading> {
   const px = pixels(bitmap, x, y, w, h, 224, 224), S = 224 * 224, input = new Float32Array(3 * S);
   for (let i = 0; i < S; i++) input[i] = input[S + i] = input[2 * S + i] = brightness(px, i) / 127.5 - 1;
@@ -154,6 +156,9 @@ function chance(scores: ArrayLike<number>, i: number) {
   return 1 / sum;
 }
 
+// Rutan som andelar av bilden
+const share = ({ x, y, w, h }: Box, { width, height }: ImageBitmap): Box => ({ x: x / width, y: y / height, w: w / width, h: h / height });
+
 onmessage = async ({ data: { bitmap, attempt, cores } }: MessageEvent<ReadJob>) => {
   const { margin, least } = ATTEMPTS[attempt % ATTEMPTS.length];
   setCores(ort.env.wasm, cores);
@@ -171,12 +176,12 @@ onmessage = async ({ data: { bitmap, attempt, cores } }: MessageEvent<ReadJob>) 
     const send = () => { for (const { bubble } of held) postMessage({ bubble }); held = []; };
     for (const [i, b] of boxes.entries()) {
       postMessage({ step: `Läser bubbla ${i + 1} av ${boxes.length} …` });
-      const { text, sureness } = await readBubble(bitmap, b, m, margin);
-      const box = { x: b.x / bitmap.width, y: b.y / bitmap.height, w: b.w / bitmap.width, h: b.h / bitmap.height };   // andelar av bilden
-      const isSure = isJapanese(text) && sureness > LIKELY;
-      if (isSure) sure += text.length;
-      if (!isSure && isMostlyLatin(text)) latin += text.length;
-      else if (isJapanese(text) && sureness > GUESS) held.push({ bubble: { text, box }, isSure });
+      for (const { text, sureness, box } of await readBubble(bitmap, b, m, margin)) {
+        const isSure = isJapanese(text) && !isMostlyLatin(text) && sureness > LIKELY;
+        if (isSure) sure += text.length;
+        if (isMostlyLatin(text)) latin += text.length;
+        else if (isJapanese(text) && sureness > GUESS) held.push({ bubble: { text, box: share(box, bitmap), guessed: sureness < SURE }, isSure });
+      }
       if (sure > latin) send();
     }
     const notJapanese = latin > sure;
