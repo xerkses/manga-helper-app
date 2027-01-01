@@ -2,7 +2,7 @@
 import * as ort from "../vendor/ort.wasm.min.mjs";
 import { setCores } from "../services/karnor.ts";
 import { OCR_FILES, stored } from "../services/modeller.ts";
-import { type Cuts, columnCuts, findRows, isHorizontal, rowCuts } from "../layout/delar.ts";
+import { type Cuts, columnCuts, findRows, findTilt, isHorizontal, rowCuts } from "../layout/delar.ts";
 import { isJapanese, isMostlyLatin } from "../language/kana.ts";
 import { overlap, readingOrder, surroundsOthers } from "../layout/ordning.ts";
 import type { Box, GrayImage, ReadBubble, ReadJob, ReadResult } from "../types/types.ts";
@@ -78,12 +78,21 @@ async function readBubble(bitmap: ImageBitmap, b: Box, m: Reader, margin: number
 
   const image = grayPart(bitmap, box);
   if (!isHorizontal(box)) return readHalves(bitmap, box, 0, w, columnCuts(image), whole, m);
-  const rows: Reading[] = [];
-  for (const part of findRows(image)) {
-    const row = { ...part, x: x + part.x, y: y + part.y };
-    rows.push(await readHalves(bitmap, row, 0, row.w, rowCuts(grayPart(bitmap, row)), await readText(bitmap, row, m), m));
+  const straight = straighten(bitmap, box, findTilt(image)), rows: Reading[] = [];
+  for (const row of findRows(grayPart(straight, { x: 0, y: 0, w, h }))) {
+    rows.push(await readHalves(straight, row, 0, row.w, rowCuts(grayPart(straight, row)), await readText(straight, row, m), m));
   }
-  return surest(whole, join(rows));
+  straight.close();
+  // Raderna måste vara tydligt säkrare, för en kort titel läses ofta bättre hel
+  const joined = join(rows);
+  return joined.sureness > whole.sureness + .04 ? joined : whole;
+}
+// Klipper ut rutan och skjuter den i höjdled, så att lutande rader blir raka
+function straighten(bitmap: ImageBitmap, { x, y, w, h }: Box, tilt: number) {
+  const canvas = new OffscreenCanvas(w, h), context = canvas.getContext("2d")!;
+  context.setTransform(1, -tilt, 0, 1, 0, tilt * w / 2);
+  context.drawImage(bitmap, -x, -y);
+  return canvas.transferToImageBitmap();
 }
 function grayPart(bitmap: ImageBitmap, { x, y, w, h }: Box): GrayImage {
   const px = pixels(bitmap, x, y, w, h, w, h);
@@ -108,6 +117,7 @@ function join(parts: Reading[]): Reading {
   return { text: parts.map(part => part.text).join(""), sureness, length };
 }
 
+const LIKELY = .75;   // ur engelsk text har påhittad japanska legat under det
 const GUESS = .5;   // under det har texten varit ren gissning
 const SURE = .9;   // rätt lästa bubblor ligger oftast på .95 och uppåt
 interface Reading { text: string; sureness: number; length: number }   // sureness är medelvärdet för tecknen, 0 till 1
@@ -163,7 +173,7 @@ onmessage = async ({ data: { bitmap, attempt, cores } }: MessageEvent<ReadJob>) 
       postMessage({ step: `Läser bubbla ${i + 1} av ${boxes.length} …` });
       const { text, sureness } = await readBubble(bitmap, b, m, margin);
       const box = { x: b.x / bitmap.width, y: b.y / bitmap.height, w: b.w / bitmap.width, h: b.h / bitmap.height };   // andelar av bilden
-      const isSure = isJapanese(text) && sureness > SURE;
+      const isSure = isJapanese(text) && sureness > LIKELY;
       if (isSure) sure += text.length;
       if (!isSure && isMostlyLatin(text)) latin += text.length;
       else if (isJapanese(text) && sureness > GUESS) held.push({ bubble: { text, box }, isSure });

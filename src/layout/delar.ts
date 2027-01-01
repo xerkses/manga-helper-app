@@ -30,10 +30,26 @@ export function columnCuts(image: GrayImage): Cuts | undefined {
 }
 
 // ---- Vågrät text: delas i rader, och en lång rad mellan två tecken ----
+// Hur mycket raderna lutar: så många punkter nedåt för varje punkt åt höger. Raka rader ger de tydligaste topparna.
+export function findTilt(image: GrayImage) {
+  const { w, h } = image, ink = darkerThanAround(image);
+  let best = 0, highest = 0;
+  for (let tilt = -.1; tilt <= .1; tilt += .005) {
+    const perRow = new Array<number>(h).fill(0);
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      const row = Math.round(y - (x - w / 2) * tilt);
+      if (ink[y * w + x] && row >= 0 && row < h) perRow[row]++;
+    }
+    const clarity = perRow.reduce((sum, count) => sum + count ** 2, 0);
+    if (clarity > highest) { highest = clarity; best = tilt; }
+  }
+  return best;
+}
 export function findRows({ gray, w, h }: GrayImage): Box[] {
   const ink = darkerThanAround({ gray, w, h });
   const share = (n: number, isInk: (i: number) => boolean) => { let sum = 0; for (let i = 0; i < n; i++) if (isInk(i)) sum++; return sum / n; };
-  const rows = runs(h, y => share(w, x => ink[y * w + x]) > .01), tallest = Math.max(...rows.map(r => r.to - r.from));
+  const perRow = Array.from({ length: h }, (_, y) => share(w, x => ink[y * w + x])), least = Math.max(.01, .15 * Math.max(...perRow));
+  const rows = runs(h, y => perRow[y] > least), tallest = Math.max(...rows.map(r => r.to - r.from));
   return rows.filter(r => r.to - r.from > tallest * .5).map(({ from, to }) => {   // lägre rader är furigana
     const y = Math.max(0, from - 3), height = Math.min(h, to + 3) - y;
     const filled = runs(w, x => share(height, i => ink[(y + i) * w + x]) > .05);
