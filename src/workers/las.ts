@@ -3,9 +3,9 @@ import * as ort from "../vendor/ort.wasm.min.mjs";
 import { setCores } from "../services/karnor.ts";
 import { OCR_FILES, stored } from "../services/modeller.ts";
 import { type Columns, countColumns, findColumns, middleGap } from "../layout/delar.ts";
-import { isJapanese } from "../language/kana.ts";
+import { isJapanese, isMostlyLatin } from "../language/kana.ts";
 import { overlap, readingOrder, surroundsOthers } from "../layout/ordning.ts";
-import type { Box, ReadBubble, ReadJob } from "../types/types.ts";
+import type { Box, ReadBubble, ReadJob, ReadResult } from "../types/types.ts";
 import { appUrl } from "../utils/adress.ts";
 import { errorText } from "../utils/fel.ts";
 
@@ -74,11 +74,11 @@ async function readBubble(bitmap: ImageBitmap, b: Box, m: Reader, margin: number
   const x = Math.floor(Math.max(0, b.x - pad)), y = Math.floor(Math.max(0, b.y - pad));
   const w = Math.floor(Math.min(bitmap.width, b.x + b.w + pad) - x), h = Math.floor(Math.min(bitmap.height, b.y + b.h + pad) - y);
   const box = { x, y, w, h }, whole = await readText(bitmap, box, m);
-  if (whole.sureness > SURE) return whole.text;
+  if (whole.sureness > SURE || isMostlyLatin(whole.text)) return whole;
 
   const px = pixels(bitmap, x, y, w, h, w, h), gray = Uint8Array.from({ length: w * h }, (_, i) => brightness(px, i));
   const columns = findColumns({ gray, w, h });
-  return columns ? (await readHalves(bitmap, box, 0, w, columns, whole, m)).text : whole.text;
+  return columns ? readHalves(bitmap, box, 0, w, columns, whole, m) : whole;
 }
 
 // Är modellen osäker läses höger och vänster halva för sig, och de delas vidare på samma sätt. Det säkraste behålls.
@@ -139,14 +139,25 @@ onmessage = async ({ data: { bitmap, attempt, cores } }: MessageEvent<ReadJob>) 
     postMessage({ step: "Letar efter bubblor …" });
     const boxes = inOrder(bitmap, await findBoxes(bitmap, finder, least));
     await finder.release();   // en modell åt gången i minnet
-    if (!boxes.length) return postMessage({ done: true });
+    if (!boxes.length) return postMessage({ done: true, notJapanese: false } satisfies ReadResult);
     const m = await loadReader();
+    // Ur engelsk text gissar modellen fram latinska bokstäver och ibland japanska ord, men den är osäker på dem.
+    // Därför hålls bubblorna kvar här tills det är troligt att sidan är på japanska.
+    let held: { bubble: ReadBubble; isSure: boolean }[] = [], sure = 0, latin = 0;
+    const send = () => { for (const { bubble } of held) postMessage({ bubble }); held = []; };
     for (const [i, b] of boxes.entries()) {
       postMessage({ step: `Läser bubbla ${i + 1} av ${boxes.length} …` });
-      const text = await readBubble(bitmap, b, m, margin);
+      const { text, sureness } = await readBubble(bitmap, b, m, margin);
       const box = { x: b.x / bitmap.width, y: b.y / bitmap.height, w: b.w / bitmap.width, h: b.h / bitmap.height };   // andelar av bilden
-      if (isJapanese(text)) postMessage({ bubble: { text, box } satisfies ReadBubble });
+      const isSure = isJapanese(text) && sureness > SURE;
+      if (isSure) sure++;
+      if (!isSure && isMostlyLatin(text)) latin++;
+      else if (isJapanese(text)) held.push({ bubble: { text, box }, isSure });
+      if (sure > latin) send();
     }
-    postMessage({ done: true });
+    const notJapanese = latin > sure && latin * 3 >= boxes.length;
+    if (notJapanese) held = held.filter(h => h.isSure);
+    send();
+    postMessage({ done: true, notJapanese } satisfies ReadResult);
   } catch (e) { postMessage({ error: errorText(e) }); }
 };

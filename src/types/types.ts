@@ -61,6 +61,7 @@ export interface SavedText { bubbles: SavedBubble[]; kanji: KanjiMap; attempt?: 
 
 // ---- Arbetarnas uppdrag och svar ----
 export interface ReadJob { bitmap: ImageBitmap; attempt: number; cores: number }
+export interface ReadResult { done: true; notJapanese: boolean }   // notJapanese: sidan verkar vara på till exempel engelska
 export interface WordsJob { texts: string[]; columns: number[][] }   // columns är spalternas längder för varje replik
 export interface WordsResult { words: Part[][]; kanji: KanjiMap; paused: string[] }
 export interface TranslateJob { id?: number; text?: string; cores?: number; interrupt?: boolean }   // cores skickas först, utan text, för att starta

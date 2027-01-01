@@ -19,7 +19,7 @@ import { drag, placeBeside, removeBeside, showCanvas, slideBack, slideTo } from 
 import { getPage, keepOnly, prepareAround } from "./services/forbered.ts";
 import { AHEAD_STEP, readInAdvance, readsAhead } from "./services/forvag.ts";
 import { watchSwipes } from "./components/svep.ts";
-import type { Book, Bubble, KanjiMap, ReadBubble, ReadJob, SavedBubble, SavedText, WordsJob, WordsResult } from "./types/types.ts";
+import type { Book, Bubble, KanjiMap, ReadBubble, ReadJob, ReadResult, SavedBubble, SavedText, WordsJob, WordsResult } from "./types/types.ts";
 
 let page: HTMLCanvasElement | null = null;
 let turning = false;   // sant medan en sida i PDF:en byts
@@ -358,7 +358,7 @@ async function readPage() {
   $("status").textContent = "Startar …";
   const began = performance.now(), thisPage = page;
   if (!thisPage) return;
-  let took = "";
+  let took = "", notJapanese = false;
   reading = true;
   showTools();
   try {
@@ -369,7 +369,7 @@ async function readPage() {
     const cores = coreCount(), job: ReadJob = { bitmap, attempt, cores };
     const onStep = (text: string) => { $("status").textContent = text; };
     const onBubble = (bubble: ReadBubble) => { if (page === thisPage) addBubble(bubble); };   // den sista kan komma när man just har bläddrat
-    await runJob("las", job, { step: "läsa sidan", transfer: [bitmap], onStep, onBubble });
+    ({ notJapanese } = await runJob<ReadResult>("las", job, { step: "läsa sidan", transfer: [bitmap], onStep, onBubble }));
     took = `${secondsSince(began)} med ${cores === 1 ? "1 kärna" : cores + " kärnor"}`;
   } catch (e) {
     if (e instanceof Stopped || page !== thisPage) return;
@@ -381,12 +381,14 @@ async function readPage() {
     return showError("Läsningen misslyckades. Försök igen." + calmerHint());
   }
   reading = false;
+  if (!bubbles.length && notJapanese) return showError("Texten verkar inte vara på japanska. Appen kan bara läsa japanska.");
   if (!bubbles.length) return showError("Jag hittade ingen japansk text." + (pdf ? "" : " Prova en rakare och skarpare bild."));
   showBubbles();
+  if (notJapanese) $("status").textContent = "Det mesta är inte på japanska";
   keepText();
   $("time").textContent = `Sidan lästes på ${took}.`;
   await lookUpWords(bubbles);
-  if (readsAhead()) return workAhead();
+  if (readsAhead() && !notJapanese) return workAhead();
   // Översätt den valda bubblan, men låt telefonen hinna lämna tillbaka minnet först
   await pause(1000);
   if (page !== thisPage || jobRunning()) return;

@@ -4,6 +4,12 @@ import type { Ruby } from "../types/types.ts";
 export const hiragana = (text: string) => text.replace(/[ァ-ヶ]/g, c => String.fromCharCode(c.charCodeAt(0) - 96));
 export const hasKanji = (text: string) => /[\u3400-\u9fff々]/.test(text);
 export const isJapanese = (text: string) => /[\u3040-\u30ff\u3400-\u9fff々]/.test(text);
+// Flera latinska bokstäver och knappt några japanska tecken, som när läsmodellen får engelsk text
+export function isMostlyLatin(text: string) {
+  const count = (letters: RegExp) => text.match(letters)?.length ?? 0;
+  const latin = count(/[a-zａ-ｚ]/gi);
+  return latin >= 3 && latin > 2 * count(/[\u3040-\u30ff\u3400-\u9fff々]/g);
+}
 
 export type Script = "kanji" | "hiragana" | "katakana";
 export function script(c: string): Script | "" {
