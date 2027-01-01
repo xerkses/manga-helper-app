@@ -155,7 +155,7 @@ onmessage = async ({ data: { bitmap, attempt, cores } }: MessageEvent<ReadJob>) 
       else if (isJapanese(text)) held.push({ bubble: { text, box }, isSure });
       if (sure > latin) send();
     }
-    const notJapanese = latin > sure && latin * 3 >= boxes.length;
+    const notJapanese = latin > sure;
     if (notJapanese) held = held.filter(h => h.isSure);
     send();
     postMessage({ done: true, notJapanese } satisfies ReadResult);

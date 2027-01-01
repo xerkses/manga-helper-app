@@ -57,7 +57,7 @@ export interface Book {
   pages: number;
   opened: number;
 }
-export interface SavedText { bubbles: SavedBubble[]; kanji: KanjiMap; attempt?: number; wordsVersion: number }
+export interface SavedText { bubbles: SavedBubble[]; kanji: KanjiMap; attempt?: number; wordsVersion: number; readVersion?: number }
 
 // ---- Arbetarnas uppdrag och svar ----
 export interface ReadJob { bitmap: ImageBitmap; attempt: number; cores: number }

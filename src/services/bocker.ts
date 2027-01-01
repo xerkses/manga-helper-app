@@ -57,5 +57,13 @@ export const removeBook = (id: string) => change((books, files, texts) => {
 export const removeAllBooks = () => change((books, files, texts) => { books.clear(); files.clear(); texts.clear(); });
 
 // Den lästa texten på en sida
-export const saveText = (id: string, number: number, text: SavedText) => change((_, __, texts) => { texts.put(text, [id, number]); });
-export const savedText = (id: string, number: number) => change<SavedText | undefined>((_, __, texts) => texts.get([id, number]), "readonly");
+const READ_VERSION = 1;   // höj när läsningen av sidor blir bättre, så läses gamla sidor på nytt
+export const saveText = (id: string, number: number, text: SavedText) =>
+  change((_, __, texts) => { texts.put({ ...text, readVersion: READ_VERSION }, [id, number]); });
+export const removeText = (id: string, number: number) => change((_, __, texts) => { texts.delete([id, number]); });
+// Ger undefined för sidor som är olästa eller lästa på ett äldre sätt. Sidor med användarens rättningar behålls alltid.
+export async function savedText(id: string, number: number) {
+  const text = await change<SavedText | undefined>((_, __, texts) => texts.get([id, number]), "readonly");
+  const isUsable = text?.readVersion === READ_VERSION || text?.bubbles.some(b => b.edited);
+  return isUsable ? text : undefined;
+}

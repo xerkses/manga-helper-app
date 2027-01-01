@@ -1,6 +1,6 @@
 // Skärmen: nedladdning, sidan med bubblor och panelen för den valda bubblan
 import { Stopped, interruptTranslation, jobRunning, runJob, startTranslator, stopJob, stopTranslator, takeCrashedStep, translateText, translatorReady } from "./services/arbetare.ts";
-import { bookFile, listBooks, removeAllBooks, removeBook, saveBook, savedText, saveText, updateBook } from "./services/bocker.ts";
+import { bookFile, listBooks, removeAllBooks, removeBook, removeText, saveBook, savedText, saveText, updateBook } from "./services/bocker.ts";
 import { $, el, megabytes } from "./utils/dom.ts";
 import { ask } from "./components/fraga.ts";
 import { showLibrary } from "./components/hylla.ts";
@@ -381,6 +381,7 @@ async function readPage() {
     return showError("Läsningen misslyckades. Försök igen." + calmerHint());
   }
   reading = false;
+  if (!bubbles.length && pdf?.id) removeText(pdf.id, pdf.number).catch(console.warn);   // annars kommer den förra läsningen tillbaka
   if (!bubbles.length && notJapanese) return showError("Texten verkar inte vara på japanska. Appen kan bara läsa japanska.");
   if (!bubbles.length) return showError("Jag hittade ingen japansk text." + (pdf ? "" : " Prova en rakare och skarpare bild."));
   showBubbles();
