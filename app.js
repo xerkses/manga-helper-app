@@ -18,6 +18,7 @@ let page = null;       // bilden, som canvas
 let turning = false;   // sant medan en sida i PDF:en byts
 let pdf = null;        // { file, number, pages, id } när sidan kommer från en PDF. id finns om den är sparad i bokhyllan
 let bubbles = [];      // { text, box, words, state, english, ... }
+let attempt = 0;       // hur många gånger sidan har lästs om
 let current = -1;      // vald bubbla, -1 om ingen
 let kanji = {};        // förklaringar av sidans kanji
 const WORDS_VERSION = 2;   // höj när orden eller översättningarna blir annorlunda, så görs de sparade om
@@ -249,6 +250,7 @@ $("readpdf").onclick = () => { if (turning) return; $("readpdf").disabled = true
 // ---- Den lästa texten sparas med boken ----
 function showSavedText(saved) {
   kanji = saved.kanji;
+  attempt = saved.attempt ?? 0;
   const isOld = saved.wordsVersion !== WORDS_VERSION;
   bubbles = isOld ? saved.bubbles.map(({ text, box, edited }) => ({ text, box, edited, state: "new" })) : saved.bubbles;
   $("readpdf").disabled = true;
@@ -261,7 +263,7 @@ function keepText() {
   if (!pdf?.id || !bubbles.length) return;
   const list = bubbles.map(({ text, box, edited, words, paused, english, unsure, state }) =>
     state === "done" ? { text, box, edited, words, paused, state, english, unsure } : { text, box, edited, words, paused, state: "new" });
-  saveText(pdf.id, pdf.number, { bubbles: list, kanji, wordsVersion: WORDS_VERSION }).catch(console.warn);
+  saveText(pdf.id, pdf.number, { bubbles: list, kanji, attempt, wordsVersion: WORDS_VERSION }).catch(console.warn);
 }
 // Sidorna bredvid tar minne som de tunga stegen behöver
 function freeNeighbours() {
@@ -280,7 +282,7 @@ async function readPage() {
     if (page !== thisPage) return;
     const bitmap = await createImageBitmap(page);
     if (page !== thisPage) return bitmap.close();   // sidan togs bort under tiden
-    const result = await runJob("las.js", bitmap, { step: "läsa sidan", transfer: [bitmap], onStep: text => { $("status").textContent = text; } });
+    const result = await runJob("las.js", { bitmap, attempt }, { step: "läsa sidan", transfer: [bitmap], onStep: text => { $("status").textContent = text; } });
     bubbles = result.bubbles.map(bubble => ({ ...bubble, state: "new" }));
   } catch (e) {
     if (e instanceof Stopped || page !== thisPage) return;
@@ -294,6 +296,14 @@ async function readPage() {
   await lookUpWords(bubbles);
   // Starta översättaren i förväg, men låt telefonen hinna lämna tillbaka minnet först
   setTimeout(() => { if (page === thisPage && !jobRunning()) warmUpTranslator(); }, 1000);
+}
+// Ett nytt försök görs med andra inställningar, se las.js
+function readAgain() {
+  const samePage = page, next = attempt + 1;
+  forgetText();
+  page = samePage;
+  attempt = next;
+  readPage();
 }
 async function warmUpTranslator() {
   const began = performance.now();
@@ -311,6 +321,7 @@ function showError(text) {
 function showBubbles() {
   drawBubbles();
   $("status").textContent = `${bubbles.length} bubblor. Tryck på en, börja med 1.`;
+  $("reread").hidden = false;
 }
 function drawBubbles() {
   $("page").querySelectorAll(".bub").forEach(button => button.remove());
@@ -326,11 +337,11 @@ function drawBubbles() {
 // Släpper texten och allt som pågår. Bilden syns tills en ny sida är på plats.
 function forgetText() {
   stopSpeaking();
-  page = null; bubbles = []; current = -1; kanji = {};
+  page = null; bubbles = []; attempt = 0; current = -1; kanji = {};
   stopJob();
   stopTranslator();
   drawBubbles();
-  $("err").hidden = true;
+  $("err").hidden = $("reread").hidden = true;
   $("status").textContent = $("time").textContent = "";
   render();
 }
@@ -348,7 +359,12 @@ function closePage() {
   refreshLibrary();
 }
 $("clear").onclick = closePage;
-$("again").onclick = readPage;
+$("again").onclick = readAgain;
+$("reread").onclick = async () => {
+  const text = "Sidan har rättningar som du har gjort. De försvinner om sidan läses om.";
+  if (bubbles.some(b => b.edited) && await ask("Läsa om sidan?", text, { keep: "Behåll rättningarna", again: "Läs om sidan" }) !== "again") return;
+  readAgain();
+};
 
 // ---- Ord och översättning ----
 // Slår upp orden i bubblorna i list. Ger ett löfte som alltid blir klart, även om det går fel.

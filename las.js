@@ -8,6 +8,10 @@ ort.env.wasm.numThreads = 1;   // flera trådar kräver särskilda serverhuvuden
 // Långsammare men snålare: håll inte kvar arbetsminne och gör inga extra kopior av vikterna
 const OPTIONS = { executionProviders: ["wasm"], enableCpuMemArena: false, enableMemPattern: false, extra: { session: { disable_prepacking: "1" } } };
 
+// Samma bild ger alltid samma svar, så ett nytt försök görs med andra inställningar.
+// margin är luften runt texten och least hur säker en textruta måste vara.
+const ATTEMPTS = [{ margin: .06, least: .4 }, { margin: .1, least: .25 }];
+
 async function session(source) {
   const res = typeof source === "string" ? await fetch(source) : await stored([source]);
   return ort.InferenceSession.create(new Uint8Array(await res.arrayBuffer()), OPTIONS);
@@ -28,7 +32,7 @@ function pixels(bitmap, sx, sy, sw, sh, w, h, canvasW = w, canvasH = h) {
 
 const brightness = (px, i) => .299 * px[i * 4] + .587 * px[i * 4 + 1] + .114 * px[i * 4 + 2];
 
-async function findBoxes(bitmap, finder) {
+async function findBoxes(bitmap, finder, least) {
   const N = 1024, W = bitmap.width, H = bitmap.height, r = N / Math.max(W, H);
   const px = pixels(bitmap, 0, 0, W, H, Math.round(W * r), Math.round(H * r), N, N), x = new Float32Array(3 * N * N);
   for (let i = 0; i < N * N; i++) for (let c = 0; c < 3; c++) x[c * N * N + i] = px[i * 4 + c] / 255;
@@ -36,7 +40,7 @@ async function findBoxes(bitmap, finder) {
   const found = [];
   for (let i = 0; i < d.length; i += 7) {
     const score = d[i + 4] * Math.max(d[i + 5], d[i + 6]);
-    if (score <= .4) continue;
+    if (score <= least) continue;
     const [centerX, centerY, w, h] = d.subarray(i, i + 4);
     found.push({ score, x: (centerX - w / 2) / r, y: (centerY - h / 2) / r, w: w / r, h: h / r });
   }
@@ -55,8 +59,8 @@ function inOrder(bitmap, boxes) {
   return readingOrder(small, { gray, w, h }).map(b => b.box);
 }
 
-async function readText(bitmap, b, m) {
-  const pad = Math.max(4, .06 * Math.min(b.w, b.h));
+async function readText(bitmap, b, m, margin) {
+  const pad = Math.max(4, margin * Math.min(b.w, b.h));
   const x = Math.max(0, b.x - pad), y = Math.max(0, b.y - pad);
   const w = Math.min(bitmap.width, b.x + b.w + pad) - x, h = Math.min(bitmap.height, b.y + b.h + pad) - y;
   const px = pixels(bitmap, x, y, w, h, 224, 224), S = 224 * 224, input = new Float32Array(3 * S);
@@ -76,18 +80,19 @@ async function readText(bitmap, b, m) {
   return ids.slice(1).map(i => m.chars[i] ?? "").filter(c => !/^\[.+\]$/.test(c)).join("").replace(/##/g, "");
 }
 
-onmessage = async ({ data: bitmap }) => {
+onmessage = async ({ data: { bitmap, attempt } }) => {
+  const { margin, least } = ATTEMPTS[attempt % ATTEMPTS.length];
   try {
     postMessage({ step: "Laddar modellerna …" });
     const finder = await session("./models/bubblor.onnx");
     postMessage({ step: "Letar efter bubblor …" });
-    const boxes = inOrder(bitmap, await findBoxes(bitmap, finder)), out = [];
+    const boxes = inOrder(bitmap, await findBoxes(bitmap, finder, least)), out = [];
     await finder.release();   // en modell åt gången i minnet
     if (!boxes.length) return postMessage({ bubbles: [] });
     const m = await loadReader();
     for (const [i, b] of boxes.entries()) {
       postMessage({ step: `Läser bubbla ${i + 1} av ${boxes.length} …` });
-      const text = await readText(bitmap, b, m);
+      const text = await readText(bitmap, b, m, margin);
       const box = { x: b.x / bitmap.width, y: b.y / bitmap.height, w: b.w / bitmap.width, h: b.h / bitmap.height };   // andelar av bilden
       if (/[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]/u.test(text)) out.push({ text, box });
     }

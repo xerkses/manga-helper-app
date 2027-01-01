@@ -43,7 +43,7 @@ Webbapp för mobilen som hjälper en nybörjare att läsa japansk manga: fota en
 
 1. `modeller.js` laddar ned modellerna till cachen `mangahjalpen-modeller-1`, i bitar om 32 MB.
 2. En ny PDF kan sparas i bokhyllan (`bocker.js`) eller läsas utan att sparas. Sparade böcker öppnas på sidan man var på. `sida.js` gör en bild av fotot eller PDF-sidan. Ett foto läses direkt. I en PDF bläddrar användaren till rätt sida och trycker på **Läs sidan**. PDF:en öppnas och stängs för varje sida. `forbered.js` ritar nästa och förra sidan i bakgrunden, och `blad.js` låter dem följa fingret. De släpps innan texten läses, så att minnet är fritt, och förbereds igen först när man byter sida.
-3. `las.js` hittar textrutor, låter `ordning.js` ordna dem och läser texten.
+3. `las.js` hittar textrutor, låter `ordning.js` ordna dem och läser texten. **Läs om sidan** gör det igen med andra inställningar (`ATTEMPTS`), för samma bild ger annars alltid samma svar.
 4. `ord.js` delar upp alla repliker i ord och slår upp dem.
 5. `oversatt.js` laddas i förväg och översätter en replik när användaren trycker på bubblan. Orden visas allt eftersom. Översättaren får texten med pauser från `pauser.js`; den visade texten ändras inte. Ser resultatet oöversatt ut (`oversattkoll.js`) görs ett försök till, och sedan får användaren veta att det är osäkert.
 6. Rättas en text stoppas översättaren, orden görs om för den repliken och översättaren startas igen.
