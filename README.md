@@ -90,6 +90,7 @@ Det finns bara en webbadress, och den visar den av grenarna som pushades senast.
 | `grammatik.ts` | svenska förklaringar av partiklar, ändelser och småord |
 | `kana.ts` | sorts tecken, ljudet i latinska bokstäver och läsningen ovanför kanji |
 | `kanjilasning.ts` | delar upp ett ords läsning på dess kanji |
+| `liknande.ts` | gissar vad ett felläst katakanaord ska vara |
 | `ordanalys.ts` | sätter ihop böjningar med sitt ord och förklarar varje ord |
 | `ordbok.ts` | läser ordlistans rader och väljer den post som passar bäst |
 | `oversattkoll.ts` | känner igen en översättning som inte lyckades |

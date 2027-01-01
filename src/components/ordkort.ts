@@ -36,12 +36,14 @@ export function legend() {
   return el("p", { className: "legend" }, ...Object.entries(SCRIPTS).map(([type, name]) => el("span", { className: type, textContent: name })));
 }
 
-export function wordList(words: Part[], kanji: KanjiMap) {
-  return el("ol", { className: "words" }, ...words.filter(isWord).map(word => wordCard(word, kanji)));
+// onReplace anropas när användaren tar appens förslag på ett felläst ord
+type Replace = (wrong: string, right: string) => void;
+export function wordList(words: Part[], kanji: KanjiMap, onReplace: Replace) {
+  return el("ol", { className: "words" }, ...words.filter(isWord).map(word => wordCard(word, kanji, onReplace)));
 }
 
 // En rad med ordet, uttalet och betydelsen. Tryck på den för tecknen och resten.
-function wordCard(word: Word, kanji: KanjiMap) {
+function wordCard(word: Word, kanji: KanjiMap, onReplace: Replace) {
   const card = el("details", {},
     el("summary", { className: "word" }, el("span", { lang: "ja" }, ...onlyColors(word.text)),
       el("b", { textContent: latin(word.reading) }), inShort(word)),
@@ -51,6 +53,7 @@ function wordCard(word: Word, kanji: KanjiMap) {
     ...signs(word, kanji));
   if (word.base) card.append(el("p", { className: "from" }, "Grundform: ", japanese(withNote(word.base, word.baseReading))));
   card.append(...meanings(word));
+  if (word.maybe) card.append(...suggestion(word.text, word.maybe, onReplace));
   if (word.endings.length) card.append(endings(word));
   const known = word.kanji.filter(c => kanji[c]);
   if (known.length) card.append(kanjiDetails(known, kanji));
@@ -58,7 +61,14 @@ function wordCard(word: Word, kanji: KanjiMap) {
 }
 // Utan tryck på tecknen, för hela raden är en knapp
 const onlyColors = (text: string) => [...text].map(c => el("span", { className: script(c) ?? "", textContent: c }));
+function suggestion(wrong: string, maybe: { text: string; meaning: string }, onReplace: Replace) {
+  return [
+    el("p", {}, "Jämför med bilden. Kan det stå ", japanese(maybe.text), "? Det betyder ”", el("span", { lang: "en", textContent: maybe.meaning }), "”."),
+    el("button", { onclick: () => onReplace(wrong, maybe.text) }, "Byt till ", japanese(maybe.text)),
+  ];
+}
 function inShort(word: Word) {
+  if (word.maybe) return el("span", { className: "short" }, "okänt ord, kanske ", japanese(word.maybe.text));
   const [first, second] = word.meanings;
   if (!first) return el("span", { className: "short", textContent: "finns inte i ordlistan" });
   const text = first.sv || !second || second.sv ? first.text : `${first.text}, ${second.text}`;

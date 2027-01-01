@@ -32,7 +32,7 @@ let attempt = 0;       // hur många gånger sidan har lästs om
 let current = -1;      // vald bubbla, -1 om ingen
 let latest = 0;        // bubblan som valdes senast, för att kunna öppna panelen igen
 let kanji: KanjiMap = {};   // förklaringar av sidans kanji
-const WORDS_VERSION = 6;   // höj när orden eller översättningarna blir annorlunda, så görs de sparade om
+const WORDS_VERSION = 7;   // höj när orden eller översättningarna blir annorlunda, så görs de sparade om
 let wordsReady: Promise<void> = Promise.resolve();   // klart när orden är uppslagna, så att översättaren kan vänta på minnet
 
 function note(text: string) { $("note").textContent = text; $("note").hidden = !text; }
@@ -680,7 +680,7 @@ function wordSection(b: Bubble) {
   if (reading) return [];
   if (b.wordsError) return [el("p", { textContent: "Orden kunde inte slås upp." }), row(button("Försök igen", () => redoWords(b)))];
   if (!b.words) return [el("p", { textContent: "Slår upp orden …" })];
-  b.wordsNode ??= wordList(b.words, kanji);   // sparas, så att det man har fällt ut förblir öppet
+  b.wordsNode ??= wordList(b.words, kanji, (wrong, right) => correct(b, b.text.replaceAll(wrong, right)));   // sparas, så att det man har fällt ut förblir öppet
   return [b.wordsNode, legend()];
 }
 function startEditing() {

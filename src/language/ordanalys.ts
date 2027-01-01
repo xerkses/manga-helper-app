@@ -4,6 +4,7 @@ import { ABLE, describing, ENDINGS, FORMS, IMPERATIVE, KINDS, PARTICLES, SLANG_N
 import { hasKanji, hiragana, isJapanese, ruby } from "./kana.ts";
 import { dictionaryForms, isOld, lookUp, type Dictionary, type Entry } from "./ordbok.ts";
 import { isWord } from "./arord.ts";
+import { lookalikes } from "./liknande.ts";
 import type { Ending, Part, Word } from "../types/types.ts";
 import type { Token, Tokenizer } from "../vendor/kuromoji/kuromoji.js";
 
@@ -99,6 +100,7 @@ export function wantedForms(groupLists: Token[][][]) {
   for (const groups of groupLists) groups.forEach((group, i) => {
     for (const form of dictionaryForms(group[0])) forms.add(form);
     forms.add(verbBehind(group[0]));
+    if (isUnknown(group[0])) for (const form of lookalikes(group[0].surface_form)) forms.add(form);
     for (const size of [2, 3, 4]) forms.add(compoundText(groups, i, size) ?? "");
   });
   forms.delete("");
@@ -202,7 +204,15 @@ function explainGroup(group: AppToken[], before: Part | undefined, found: Dictio
     if (isPronoun(first, entry)) word.kind = "pronomen";
   } else if (first.pos_detail_2 === "人名") word.meanings = [swedish("Ett namn på en person.")];
   else if (first.pos_detail_1 === "固有名詞") word.meanings = [swedish("Ett namn, på en plats eller person. Namn kan läsas på flera sätt.")];
+  if (!small && !entry && isUnknown(first)) word.maybe = likelyWord(word.text, found);
   return word;
+}
+const isUnknown = (t: Token) => !t.reading;   // finns inte heller i Kuromoji, som kan många namn
+function likelyWord(text: string, found: Dictionary) {
+  for (const form of lookalikes(text)) {
+    const entry = found.get(form)?.find(e => e.common);
+    if (entry) return { text: form, meaning: entry.senses[0].text };
+  }
 }
 
 const PARTICLE_SOUNDS: Record<string, string> = { "は": "わ", "へ": "え", "を": "お" };   // skrivs på ett sätt men uttalas på ett annat

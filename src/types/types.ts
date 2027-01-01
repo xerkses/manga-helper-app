@@ -23,6 +23,7 @@ export interface Word extends Mark {
   meanings: Meaning[];
   endings: Ending[];
   kanji: string[];
+  maybe?: { text: string; meaning: string };   // vanligt ord som liknar det här, om det kan vara felläst
   hasWa: boolean;        // innehåller は som låter wa
 }
 export type Part = Word | Mark;
