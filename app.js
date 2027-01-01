@@ -294,9 +294,13 @@ async function readPage() {
   showBubbles();
   keepText();
   $("time").textContent = `Sidan lästes på ${secondsSince(began)}.`;
+  show(0);
   await lookUpWords(bubbles);
-  // Starta översättaren i förväg, men låt telefonen hinna lämna tillbaka minnet först
-  setTimeout(() => { if (page === thisPage && !jobRunning()) warmUpTranslator(); }, 1000);
+  // Översätt den valda bubblan, men låt telefonen hinna lämna tillbaka minnet först
+  setTimeout(() => {
+    if (page !== thisPage || jobRunning()) return;
+    if (bubbles[current]?.state === "new") translate(bubbles[current]); else warmUpTranslator();
+  }, 1000);
 }
 // Ett nytt försök görs med andra inställningar, se las.js
 function readAgain() {
@@ -435,12 +439,16 @@ function correct(b, text) {
 
 // ---- Panelen ----
 function select(i) {
+  show(i);
+  if (bubbles[i].state === "new") translate(bubbles[i]);
+}
+// Markerar bubblan och öppnar panelen
+function show(i) {
   current = i;
-  const b = bubbles[i];
   drawBubbles();
-  if (b.state === "new") translate(b); else render();
+  render();
   $("sheet").scrollTop = 0;
-  scrollToBubble(b);
+  scrollToBubble(bubbles[i]);
 }
 function scrollToBubble({ box }) {
   const area = $("page").getBoundingClientRect();
@@ -463,11 +471,12 @@ const button = (text, onclick, props = {}) => el("button", { textContent: text, 
 const iconButton = (name, label, onclick, props = {}) => el("button", { ariaLabel: label, onclick, ...props }, icon(name));
 const row = (...children) => el("div", { className: "row" }, ...children);
 
+// Nästa bubbla är åt vänster, för man läser från höger till vänster
 function navigation() {
   return el("div", { id: "nav" },
-    iconButton("left", "Förra bubblan", () => select(current - 1), { disabled: current === 0 }),
+    iconButton("left", "Nästa bubbla", () => select(current + 1), { disabled: current === bubbles.length - 1 }),
     el("b", { textContent: `${current + 1} av ${bubbles.length}` }),
-    iconButton("right", "Nästa bubbla", () => select(current + 1), { disabled: current === bubbles.length - 1 }),
+    iconButton("right", "Förra bubblan", () => select(current - 1), { disabled: current === 0 }),
     iconButton("close", "Stäng", () => { stopSpeaking(); current = -1; drawBubbles(); render(); }));
 }
 function original(b) {
