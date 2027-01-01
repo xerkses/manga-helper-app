@@ -63,5 +63,5 @@ export interface SavedText { bubbles: SavedBubble[]; kanji: KanjiMap; attempt?: 
 export interface ReadJob { bitmap: ImageBitmap; attempt: number; cores: number }
 export interface WordsJob { texts: string[]; columns: number[][] }   // columns är spalternas längder för varje replik
 export interface WordsResult { words: Part[][]; kanji: KanjiMap; paused: string[] }
-export interface TranslateJob { id?: number; text?: string; cores?: number }   // cores skickas först, utan text, för att starta
+export interface TranslateJob { id?: number; text?: string; cores?: number; interrupt?: boolean }   // cores skickas först, utan text, för att starta
 export interface TranslateResult { id: number; loaded?: boolean; partial?: string; english?: string; error?: string }

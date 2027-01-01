@@ -1,5 +1,5 @@
 // Skärmen: nedladdning, sidan med bubblor och panelen för den valda bubblan
-import { Stopped, jobRunning, runJob, startTranslator, stopJob, stopTranslator, takeCrashedStep, translateText, translatorReady } from "./services/arbetare.ts";
+import { Stopped, interruptTranslation, jobRunning, runJob, startTranslator, stopJob, stopTranslator, takeCrashedStep, translateText, translatorReady } from "./services/arbetare.ts";
 import { bookFile, listBooks, removeAllBooks, removeBook, saveBook, savedText, saveText, updateBook } from "./services/bocker.ts";
 import { $, el, icon, megabytes } from "./utils/dom.ts";
 import { ask } from "./components/fraga.ts";
@@ -11,10 +11,11 @@ import { looksUntranslated } from "./language/oversattkoll.ts";
 import { legend, sentence, wordList } from "./components/ordkort.ts";
 import { listenButton, stopSpeaking } from "./components/rost.ts";
 import { grayArea, loadPhoto, makeCover } from "./services/sida.ts";
-import { showSpeeds } from "./components/fart.ts";
+import { showAheadChoice, showSpeeds } from "./components/fart.ts";
 import { showSkins } from "./components/skin.ts";
 import { drag, placeBeside, removeBeside, showCanvas, slideBack, slideTo } from "./components/blad.ts";
 import { getPage, keepOnly, prepareAround } from "./services/forbered.ts";
+import { AHEAD_STEP, readInAdvance, readsAhead } from "./services/forvag.ts";
 import { watchSwipes } from "./components/svep.ts";
 import type { Book, Bubble, KanjiMap, ReadBubble, ReadJob, SavedBubble, SavedText, WordsJob, WordsResult } from "./types/types.ts";
 
@@ -36,9 +37,11 @@ function note(text: string) { $("note").textContent = text; $("note").hidden = !
 async function start() {
   showSkins();
   showSpeeds();
+  showAheadChoice();
   await refreshLibrary();
   const crashed = takeCrashedStep();
-  if (crashed) note(`Appen stängdes förra gången under steget ”${crashed}”. Troligen tog telefonens minne slut.` + calmerHint());
+  if (crashed) note(`Appen stängdes förra gången under steget ”${crashed}”. Troligen tog telefonens minne slut.`
+    + calmerHint() + (crashed === AHEAD_STEP ? " Du kan också stänga av Läs nästa sida i förväg." : ""));
   if (!("caches" in self)) return note("Appen måste öppnas via https för att kunna spara modellerna.");
   await navigator.serviceWorker?.register("sw.js").catch(() => note("Appen kunde inte sparas för att fungera utan nät."));
   await removeOld();
@@ -185,6 +188,7 @@ async function turnTo(number: number) {
   if (turning || !pdf) return;
   turning = true;
   const mine = pdf, side = number > pdf.number ? "next" : "previous", turned = number !== pdf.number;
+  const readDirectly = number === nextInTurn;   // appen var på väg dit, så användaren ska inte behöva trycka på Läs sidan
   forgetText();
   $("status").textContent = "Svep till rätt sida och tryck på Läs sidan.";
   // En förberedd sida visas direkt. Visa bara att man måste vänta om det tar tid, annars blinkar det.
@@ -220,8 +224,11 @@ async function turnTo(number: number) {
   showPlace(mine);
   if (text) showSavedText(text);
   if (mine.id) rememberPlace({ ...mine, id: mine.id });
-  prepareAround(mine.file, number, mine.pages, (beside, canvas) => placeBeside(canvas, beside > number ? "next" : "previous"));
+  prepareNeighbours(mine);
+  if (!text && readDirectly) startReading();
 }
+const prepareNeighbours = ({ file, number, pages }: OpenPdf) =>
+  prepareAround(file, number, pages, (beside, canvas) => placeBeside(canvas, beside > number ? "next" : "previous"));
 // Knapparna, reglaget och sidnumret under sidan
 function showPlace({ number, pages }: OpenPdf) {
   const numberBox = $<HTMLInputElement>("number"), slider = $<HTMLInputElement>("slider");
@@ -264,7 +271,11 @@ function turnToWritten() {
 $("number").onchange = turnToWritten;
 $("slider").oninput = () => { $<HTMLInputElement>("number").value = $<HTMLInputElement>("slider").value; };
 $("slider").onchange = turnToWritten;
-$("readpdf").onclick = () => { if (turning) return; $<HTMLButtonElement>("readpdf").disabled = true; readPage(); };
+function startReading() {
+  $<HTMLButtonElement>("readpdf").disabled = true;
+  readPage();
+}
+$("readpdf").onclick = () => { if (!turning) startReading(); };
 
 // ---- Den lästa texten sparas med boken ----
 function showSavedText(saved: SavedText) {
@@ -274,9 +285,10 @@ function showSavedText(saved: SavedText) {
   bubbles = isOld ? saved.bubbles.map(({ text, box, edited }) => ({ text, box, edited, state: "new" })) : saved.bubbles;
   $<HTMLButtonElement>("readpdf").disabled = true;
   showBubbles();
-  $("time").textContent = "Texten är sparad sedan förra gången.";
+  $("time").textContent = "Texten är redan läst.";
   const missing = bubbles.filter(b => !b.words);
   if (missing.length) lookUpWords(missing);
+  workAhead();
 }
 function keepText() {
   if (!pdf?.id || !bubbles.length) return;
@@ -323,11 +335,59 @@ async function readPage() {
   keepText();
   $("time").textContent = `Sidan lästes på ${took}.`;
   await lookUpWords(bubbles);
+  if (readsAhead()) return workAhead();
   // Översätt den valda bubblan, men låt telefonen hinna lämna tillbaka minnet först
-  setTimeout(() => {
-    if (page !== thisPage || jobRunning()) return;
-    if (bubbles[current]?.state === "new") translate(bubbles[current]); else warmUpTranslator();
-  }, 1000);
+  await pause(1000);
+  if (page !== thisPage || jobRunning()) return;
+  if (bubbles[current]?.state === "new") translate(bubbles[current]); else warmUpTranslator();
+}
+const pause = (ms: number) => new Promise<void>(done => setTimeout(done, ms));
+
+// ---- Arbeta i förväg ----
+// Översätter resten av sidan och läser sedan nästa. I den ordningen, för då behövs inte översättaren
+// medan nästa sida läses. Båda ryms inte i minnet.
+let ahead: object | null = null;   // byts när arbetet ska avbrytas
+let nextInTurn = 0;                // sidan som appen är på väg att läsa, 0 om ingen
+let readingNext = false;
+async function workAhead() {
+  if (!readsAhead() || reading || !bubbles.length) return;
+  const mine = ahead = {}, isWanted = () => ahead === mine, opened = pdf;
+  await pause(1000);   // man kanske bara bläddrar förbi, och telefonen ska hinna lämna tillbaka minnet
+  if (!isWanted()) return;
+  if (opened && opened.number < opened.pages) nextInTurn = opened.number + 1;
+  await wordsReady;
+  while (isWanted()) {
+    const isNew = (b: Bubble) => b.state === "new";
+    const next = bubbles.slice(Math.max(0, current)).find(isNew) ?? bubbles.find(isNew);   // den valda först och sedan framåt
+    if (bubbles.some(b => b.state === "loading")) await pause(200);   // användaren väntar på en egen översättning
+    else if (!next) break;
+    else {
+      await translate(next);
+      if (next.state === "error") return;   // försök inte med alla de andra
+    }
+  }
+  if (!isWanted() || !opened?.id || !nextInTurn) return;
+  try {
+    if (await savedText(opened.id, nextInTurn) || !isWanted()) return;
+    stopTranslator();
+    await freeNeighbours();
+    await pause(1000);
+    if (!isWanted()) return;
+    readingNext = true;
+    const isRead = await readInAdvance(opened.file, opened.id, nextInTurn, WORDS_VERSION, isWanted);
+    if (isRead && isWanted()) $("time").textContent += " Nästa sida är läst.";
+  } catch (e) {
+    if (!(e instanceof Stopped)) console.warn(e);
+  }
+  if (!isWanted()) return;
+  readingNext = false;
+  prepareNeighbours(opened);
+}
+function stopAhead() {
+  ahead = null;
+  nextInTurn = 0;
+  if (readingNext) stopJob();
+  readingNext = false;
 }
 // En bubbla som just har lästs. De andra och panelen rörs inte, så att det går att trycka på dem under tiden.
 function addBubble(bubble: ReadBubble) {
@@ -380,6 +440,7 @@ function bubbleButton({ text, box }: ReadBubble, i: number) {
 function forgetText() {
   stopSpeaking();
   page = null; bubbles = []; attempt = 0; current = -1; kanji = {}; reading = false;
+  stopAhead();
   stopJob();
   stopTranslator();
   drawBubbles();
@@ -430,9 +491,10 @@ function lookUpWords(list: Bubble[]) {
 async function translate(b: Bubble) {
   const attempt = b.attempt = {};   // ett nytt försök gör att svaret på det förra inte används
   const isCurrent = () => b.attempt === attempt && bubbles.includes(b);
+  const renderIfShown = () => { if (bubbles[current] === b) render(); };   // panelen ska inte röras när en annan bubbla översätts
   b.state = "loading";
   b.english = "";
-  render();
+  renderIfShown();
   await wordsReady;
   if (!translatorReady()) await freeNeighbours();
   if (!isCurrent()) return;
@@ -452,7 +514,7 @@ async function translate(b: Bubble) {
     if (!(e instanceof Stopped)) console.warn(e);
     b.state = e instanceof Stopped ? "new" : "error";   // avbrutna översätts nästa gång bubblan väljs
   }
-  render();
+  renderIfShown();
 }
 // Översättningen kommer ett ord i taget. Byt bara ut den texten, så att panelen inte hoppar medan man läser.
 function showPartial(b: Bubble) {
@@ -463,9 +525,16 @@ function showPartial(b: Bubble) {
 
 // Orden behöver minnet, så översättaren stoppas och startas igen efteråt
 function redoWords(b: Bubble) {
+  stopAhead();
   stopTranslator();
   lookUpWords([b]);
   if (b.state !== "done") translate(b);
+  workAhead();
+}
+async function retryTranslation(b: Bubble) {
+  stopAhead();
+  await translate(b);
+  workAhead();
 }
 function correct(b: Bubble, text: string) {
   b.text = text;
@@ -479,7 +548,9 @@ function correct(b: Bubble, text: string) {
 // ---- Panelen ----
 function select(i: number) {
   show(i);
-  if (bubbles[i].state === "new" && !reading) translate(bubbles[i]);
+  if (bubbles[i].state !== "new" || reading) return;
+  if (readsAhead()) interruptTranslation();   // det användaren väntar på går före. Den avbrutna görs om sedan.
+  translate(bubbles[i]);
 }
 // Markerar bubblan och öppnar panelen
 function show(i: number) {
@@ -537,7 +608,7 @@ function translation(b: Bubble) {
     if (b.unsure) out.push(el("p", { className: "from", textContent: "Översättaren klarade inte hela repliken. Lita hellre på orden nedanför." }));
     return out;
   }
-  if (b.state === "error") return [el("p", { textContent: "Översättningen misslyckades. Försök igen." + calmerHint() }), row(button("Försök igen", () => translate(b)))];
+  if (b.state === "error") return [el("p", { textContent: "Översättningen misslyckades. Försök igen." + calmerHint() }), row(button("Försök igen", () => retryTranslation(b)))];
   if (b.state !== "loading") return [];
   const status = el("p", { textContent: translatorReady() ? "Översätter …" : "Startar översättaren …" });
   return b.english ? [english(b.english), status] : [status];

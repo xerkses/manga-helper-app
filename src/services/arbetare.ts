@@ -9,9 +9,14 @@ const workerUrl = (name: string) => appUrl(`workers/${name}.js`);
 export class Stopped extends Error {}
 
 // Tar minnet slut stänger telefonen appen utan förvarning. Vi minns bara vilket steg som pågick, aldrig innehåll.
+let running: string | null = null;
 export function rememberStep(step: string | null) {
-  try { step ? localStorage.setItem("steg", step) : localStorage.removeItem("steg"); } catch {}
+  running = step;
+  // Stänger användaren appen hamnar den först i bakgrunden. Det är ingen krasch.
+  const kept = document.hidden ? null : step;
+  try { kept ? localStorage.setItem("steg", kept) : localStorage.removeItem("steg"); } catch {}
 }
+document.addEventListener("visibilitychange", () => rememberStep(running));
 export function takeCrashedStep() {
   let step = null;
   try { step = localStorage.getItem("steg"); } catch {}
@@ -92,6 +97,14 @@ export async function translateText(text: string, onPartial: (text: string) => v
     requests.set(id, { done, fail, onPartial });
     worker.postMessage({ id, text });
   });
+}
+// Avbryter det som översätts nu, men låter översättaren leva kvar
+export function interruptTranslation() {
+  if (!translator?.requests.size) return;
+  const { worker, requests } = translator;
+  worker.postMessage({ interrupt: true } satisfies TranslateJob);
+  for (const request of requests.values()) request.fail(new Stopped());
+  requests.clear();
 }
 export const stopTranslator = () => endTranslator(new Stopped());
 function endTranslator(reason: Error) {

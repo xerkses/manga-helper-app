@@ -1,5 +1,5 @@
 // Arbetare 2: översätter en replik i taget till engelska.
-import { env, pipeline, TextStreamer, type TextGenerator } from "../vendor/transformers.min.js";
+import { env, InterruptableStoppingCriteria, pipeline, TextStreamer, type TextGenerator } from "../vendor/transformers.min.js";
 import { setCores } from "../services/karnor.ts";
 import { translatorFile } from "../services/modeller.ts";
 import type { TranslateJob } from "../types/types.ts";
@@ -23,11 +23,24 @@ const OPTIONS = {
 };
 const tidy = (text: string) => text.replace(/^\s*-\s*/, "").trim();   // modellen inleder ibland med ett talstreck
 let ready: Promise<TextGenerator> | undefined;
+let stopper: InterruptableStoppingCriteria | undefined;   // avbryter den översättning som pågår
 
-onmessage = async ({ data: { id, text, cores } }: MessageEvent<TranslateJob>) => {
+async function start() {
+  const translator = await pipeline("text-generation", "oversattare", OPTIONS);
+  // En liten paus före varje nytt ord, annars kan arbetaren inte ta emot ett meddelande om att avbryta
+  const { model } = translator, forward = model.forward.bind(model);
+  model.forward = async input => {
+    await new Promise(done => setTimeout(done));
+    return forward(input);
+  };
+  return translator;
+}
+
+onmessage = async ({ data: { id, text, cores, interrupt } }: MessageEvent<TranslateJob>) => {
+  if (interrupt) return stopper?.interrupt();
   if (cores) setCores(env.backends.onnx.wasm, cores);
   try {
-    const translator = await (ready ??= pipeline("text-generation", "oversattare", OPTIONS));
+    const translator = await (ready ??= start());
     if (!text) return postMessage({ loaded: true });
     // Visa orden allt eftersom, för hela repliken kan ta flera sekunder
     let sofar = "";
@@ -36,7 +49,8 @@ onmessage = async ({ data: { id, text, cores } }: MessageEvent<TranslateJob>) =>
       callback_function: part => { sofar += part; postMessage({ id, partial: tidy(sofar) }); },
     });
     const chat = [{ role: "system", content: "Translate to English." }, { role: "user", content: text }];
-    const [answer] = await translator(chat, { max_new_tokens: 120, do_sample: false, streamer });
+    const stopping_criteria = stopper = new InterruptableStoppingCriteria();
+    const [answer] = await translator(chat, { max_new_tokens: 120, do_sample: false, streamer, stopping_criteria });
     postMessage({ id, english: tidy(answer.generated_text.at(-1)!.content) });
   } catch (e) { postMessage({ id, error: errorText(e) }); }
 };

@@ -47,12 +47,13 @@ Webbapp för mobilen som hjälper en nybörjare att läsa japansk manga: fota en
 Filerna nedan ligger i `src/`. I vilken mapp står i `README.md`.
 
 1. `modeller.ts` laddar ned modellerna till cachen `mangahjalpen-modeller-1`, i bitar om 32 MB.
-2. En ny PDF kan sparas i bokhyllan (`bocker.ts`) eller läsas utan att sparas. Sparade böcker öppnas på sidan man var på. `sida.ts` gör en bild av fotot eller PDF-sidan. Ett foto läses direkt. I en PDF bläddrar användaren till rätt sida och trycker på **Läs sidan**. PDF:en öppnas och stängs för varje sida. `forbered.ts` ritar nästa och förra sidan i bakgrunden, och `blad.ts` låter dem följa fingret. De släpps innan texten läses, så att minnet är fritt, och förbereds igen först när man byter sida.
+2. En ny PDF kan sparas i bokhyllan (`bocker.ts`) eller läsas utan att sparas. Sparade böcker öppnas på sidan man var på. `sida.ts` gör en bild av fotot eller PDF-sidan. Ett foto läses direkt. I en PDF bläddrar användaren till rätt sida och trycker på **Läs sidan**. PDF:en öppnas och stängs för varje sida. `forbered.ts` ritar nästa och förra sidan i bakgrunden, och `blad.ts` låter dem följa fingret. De släpps innan texten läses, så att minnet är fritt, och förbereds igen när man byter sida eller när arbetet i förväg är klart.
 3. `las.ts` hittar textrutor, låter `ordning.ts` ordna dem och läser texten. Varje bubbla skickas och visas så fort den är läst, och den första väljs direkt. Medan sidan läses (`reading` i `app.ts`) går det inte att rätta, och ord och översättning startas först när allt är läst. **Läs om sidan** gör det igen med andra inställningar (`ATTEMPTS`), för samma bild ger annars alltid samma svar.
 4. `ord.ts` delar upp alla repliker i ord och slår upp dem. `spalter.ts` mäter spalterna i bilden, så att repliken visas med en rad per spalt. Ett ord delas aldrig, och stämmer längderna inte med texten visas repliken i ett stycke.
 5. `oversatt.ts` laddas i förväg och översätter en replik när användaren trycker på bubblan. Den första bubblan väljs av sig själv när en sida läses, men inte när en sparad sida visas, för då täcker panelen knapparna medan man bläddrar. Orden visas allt eftersom. Översättaren får texten med pauser från `pauser.ts`; den visade texten ändras inte. Ser resultatet oöversatt ut (`oversattkoll.ts`) görs ett försök till, och sedan får användaren veta att det är osäkert.
-6. Rättas en text stoppas översättaren, orden görs om för den repliken och översättaren startas igen.
-7. Texten, orden och översättningarna sparas med boken efter varje steg (`keepText` i `app.ts`). En läst sida visas direkt nästa gång. Foton och PDF:er som läses utan att sparas lämnar inget efter sig.
+6. **I förväg** (`workAhead` i `app.ts`, kan stängas av): när en sida är läst översätts resten av bubblorna. Sedan stoppas översättaren och nästa sida i boken läses och sparas (`forvag.ts`). Allt användaren gör går före och avbryter det, också den replik som översätts just då. Bläddrar man till nästa sida innan den är klar läses den direkt. Det gäller bara böcker i bokhyllan; i andra PDF:er översätts sidan, och nästa läses när man bläddrar dit.
+7. Rättas en text stoppas översättaren, orden görs om för den repliken och översättaren startas igen.
+8. Texten, orden och översättningarna sparas med boken efter varje steg (`keepText` i `app.ts`). En läst sida visas direkt nästa gång. Foton och PDF:er som läses utan att sparas lämnar inget efter sig.
 
 Vad varje fil gör, teknikvalen, licenserna och hur modellerna är ändrade står i `README.md`. Håll tabellerna där aktuella.
 
@@ -69,7 +70,7 @@ Vad varje fil gör, teknikvalen, licenserna och hur modellerna är ändrade stå
 - **Ändras innehållet i en fil i `public/models/` eller `public/vendor/` ska den få ett nytt namn.** `sw.ts` återanvänder dem från förra versionen.
 - Modellernas storlekar i `modeller.ts` måste stämma på byten, annars avbryts nedladdningen. Adresserna till Hugging Face pekar på en fast version.
 - Ändras översättarens eller läsmodellens filer måste användaren ladda ned dem igen. Undvik det, och säg till i förväg.
-- `localStorage` får bara innehålla vilket steg som pågick (`steg`), för att kunna berätta om en krasch, valt utseende (`skin`) och vald hastighet (`fart`). Aldrig innehåll.
+- `localStorage` får bara innehålla vilket steg som pågick (`steg`), för att kunna berätta om en krasch, valt utseende (`skin`), vald hastighet (`fart`) och om nästa sida läses i förväg (`forvag`). Aldrig innehåll.
 - Böckerna ligger i IndexedDB, `mangahjalpen`. Ändras hur de sparas måste gamla böcker följa med. Ändras orden, ordlistan eller hur de sparas: höj `WORDS_VERSION` i `app.ts`, så görs sparade ord och översättningar om. Bubblorna och användarens rättningar behålls.
 - Det som skiljer utseendena åt hör hemma i `skin-*.css`, inte i JavaScript. Nytt i gränssnittet ska kontrolleras i alla tre.
 - Uppläsning får bara använda röster med `localService`, eller Apples egna.
