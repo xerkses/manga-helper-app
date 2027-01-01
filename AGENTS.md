@@ -53,7 +53,7 @@ Vad varje fil gör, teknikvalen, licenserna och hur modellerna är ändrade stå
 ## Regler för koden
 
 - **Minnet är trångt på iPhone.** Appen har kraschat av det. Bara en tung arbetare i taget: avsluta den förra innan nästa startas. Allt sådant går genom `arbetare.js`.
-- **Vid varje ändring av en fil i `FILES`: höj numret i `CACHE` i `sw.js`.** Annars får installerade appar inte ändringen. Nya filer ska in i `FILES`.
+- **Vid varje ändring av en fil i `FILES`: höj versionen på två ställen, i `CACHE` i `sw.js` och längst ned i `index.html`.** Annars får installerade appar inte ändringen. De ska vara lika. Formatet är 0.0.0: höj den mittersta siffran för nya funktioner (och nollställ den sista), den sista för rättningar. Användaren ser numret på startsidan och ska få veta det när något läggs upp. Nya filer ska in i `FILES`.
 - **Ändras innehållet i en fil i `models/` eller `vendor/` ska den få ett nytt namn.** `sw.js` återanvänder dem från förra versionen.
 - Modellernas storlekar i `modeller.js` måste stämma på byten, annars avbryts nedladdningen. Adresserna till Hugging Face pekar på en fast version.
 - Ändras översättarens eller läsmodellens filer måste användaren ladda ned dem igen. Undvik det, och säg till i förväg.

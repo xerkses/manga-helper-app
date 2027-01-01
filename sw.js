@@ -1,5 +1,5 @@
 // Sparar själva appen på enheten så att den startar utan nät. Modellerna sparas för sig, i modeller.js.
-const CACHE = "mangahjalpen-app-15";
+const CACHE = "mangahjalpen-app-0.16.0";   // samma versionsnummer som längst ned i index.html
 const FILES = [
   "./", "index.html", "stil.css", "skin-black.css", "skin-bokhylla.css", "skin-veckotidning.css",
   "manifest.webmanifest", "ikon-180.png", "ikon-mork.png",
