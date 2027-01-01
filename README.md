@@ -45,6 +45,8 @@ Regler och arbetssätt för den som ändrar koden står i `AGENTS.md`.
 | `svep.js` | känner av när ett finger drar i sidled |
 | `blad.js` | visar sidan och låter sidorna bredvid glida in |
 | `forbered.js` | ritar nästa och förra sidan i bakgrunden |
+| `pauser.js` | sätter ut pauser i repliken innan den översätts |
+| `oversattkoll.js` | känner igen en översättning som inte lyckades |
 | `kanjilasning.js` | delar upp ett ords läsning på dess kanji |
 | `ordkort.js` | bygger det som visas om varje ord: färger, teckenrutor, betydelser, kanji |
 | `rost.js` | läser upp med telefonens egen röst |

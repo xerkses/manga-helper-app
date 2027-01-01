@@ -5,6 +5,7 @@ import { $, el, icon, megabytes } from "./dom.js";
 import { ask } from "./fraga.js";
 import { showLibrary } from "./hylla.js";
 import { download, missingFiles, removeModels, removeOld } from "./modeller.js";
+import { looksUntranslated } from "./oversattkoll.js";
 import { legend, sentence, wordList } from "./ordkort.js";
 import { listenButton, stopSpeaking } from "./rost.js";
 import { loadPhoto, makeCover } from "./sida.js";
@@ -19,7 +20,7 @@ let pdf = null;        // { file, number, pages, id } när sidan kommer från en
 let bubbles = [];      // { text, box, words, state, english, ... }
 let current = -1;      // vald bubbla, -1 om ingen
 let kanji = {};        // förklaringar av sidans kanji
-const WORDS_VERSION = 1;   // höj när orden sparas på ett nytt sätt eller ordlistan ändras, så slås de upp igen
+const WORDS_VERSION = 2;   // höj när orden eller översättningarna blir annorlunda, så görs de sparade om
 let wordsReady = Promise.resolve();   // klart när orden är uppslagna, så att översättaren kan vänta på minnet
 
 function note(text) { $("note").textContent = text; $("note").hidden = !text; }
@@ -248,17 +249,18 @@ $("readpdf").onclick = () => { if (turning) return; $("readpdf").disabled = true
 // ---- Den lästa texten sparas med boken ----
 function showSavedText(saved) {
   kanji = saved.kanji;
-  bubbles = saved.bubbles;
+  const isOld = saved.wordsVersion !== WORDS_VERSION;
+  bubbles = isOld ? saved.bubbles.map(({ text, box, edited }) => ({ text, box, edited, state: "new" })) : saved.bubbles;
   $("readpdf").disabled = true;
   showBubbles();
   $("time").textContent = "Texten är sparad sedan förra gången.";
-  const missing = bubbles.filter(b => !b.words || saved.wordsVersion !== WORDS_VERSION);
+  const missing = bubbles.filter(b => !b.words);
   if (missing.length) lookUpWords(missing);
 }
 function keepText() {
   if (!pdf?.id || !bubbles.length) return;
-  const list = bubbles.map(({ text, box, edited, words, english, state }) =>
-    state === "done" ? { text, box, edited, words, state, english } : { text, box, edited, words, state: "new" });
+  const list = bubbles.map(({ text, box, edited, words, paused, english, unsure, state }) =>
+    state === "done" ? { text, box, edited, words, paused, state, english, unsure } : { text, box, edited, words, paused, state: "new" });
   saveText(pdf.id, pdf.number, { bubbles: list, kanji, wordsVersion: WORDS_VERSION }).catch(console.warn);
 }
 // Sidorna bredvid tar minne som de tunga stegen behöver
@@ -351,11 +353,11 @@ $("again").onclick = readPage;
 // ---- Ord och översättning ----
 // Slår upp orden i bubblorna i list. Ger ett löfte som alltid blir klart, även om det går fel.
 function lookUpWords(list) {
-  for (const b of list) { b.words = null; b.wordsError = false; b.wordsNode = null; }
+  for (const b of list) { b.words = b.paused = null; b.wordsError = false; b.wordsNode = null; }
   render();
   return wordsReady = runJob("ord.js", list.map(b => b.text), { step: "slå upp orden" }).then(result => {
     Object.assign(kanji, result.kanji);
-    list.forEach((b, i) => { b.words = result.words[i]; });
+    list.forEach((b, i) => { b.words = result.words[i]; b.paused = result.paused[i]; });
     keepText();
   }).catch(e => {
     if (e instanceof Stopped) return;
@@ -374,9 +376,14 @@ async function translate(b) {
   if (!translatorReady()) await freeNeighbours();
   if (!isCurrent()) return;
   try {
-    const english = await translateText(b.text, partial => { if (isCurrent()) { b.english = partial; showPartial(b); } });
+    const onPartial = partial => { if (isCurrent()) { b.english = partial; showPartial(b); } };
+    const text = b.paused ?? b.text;
+    let english = await translateText(text, onPartial);
+    // Misslyckas den: prova en gång till med tydligt slut, det räcker ibland
+    if (isCurrent() && looksUntranslated(english, b.words)) english = await translateText(text.replaceAll("、", "。") + "。", onPartial);
     if (!isCurrent()) return;
     b.english = english;
+    b.unsure = looksUntranslated(english, b.words);
     b.state = "done";
     keepText();
   } catch (e) {
@@ -456,7 +463,11 @@ function original(b) {
 }
 function translation(b) {
   const english = text => el("p", { lang: "en", className: "en", textContent: text });
-  if (b.state === "done") return [el("h2", { textContent: "Ungefär på engelska" }), english(b.english || "Översättningen blev tom.")];
+  if (b.state === "done") {
+    const out = [el("h2", { textContent: "Ungefär på engelska" }), english(b.english || "Översättningen blev tom.")];
+    if (b.unsure) out.push(el("p", { className: "from", textContent: "Översättaren klarade inte hela repliken. Lita hellre på orden nedanför." }));
+    return out;
+  }
   if (b.state === "error") return [el("p", { textContent: "Översättningen misslyckades. Försök igen." }), row(button("Försök igen", () => translate(b)))];
   if (b.state !== "loading") return [];
   const status = el("p", { textContent: translatorReady() ? "Översätter …" : "Startar översättaren …" });

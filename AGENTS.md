@@ -45,7 +45,7 @@ Webbapp för mobilen som hjälper en nybörjare att läsa japansk manga: fota en
 2. En ny PDF kan sparas i bokhyllan (`bocker.js`) eller läsas utan att sparas. Sparade böcker öppnas på sidan man var på. `sida.js` gör en bild av fotot eller PDF-sidan. Ett foto läses direkt. I en PDF bläddrar användaren till rätt sida och trycker på **Läs sidan**. PDF:en öppnas och stängs för varje sida. `forbered.js` ritar nästa och förra sidan i bakgrunden, och `blad.js` låter dem följa fingret. De släpps innan texten läses, så att minnet är fritt, och förbereds igen först när man byter sida.
 3. `las.js` hittar textrutor, låter `ordning.js` ordna dem och läser texten.
 4. `ord.js` delar upp alla repliker i ord och slår upp dem.
-5. `oversatt.js` laddas i förväg och översätter en replik när användaren trycker på bubblan. Orden visas allt eftersom.
+5. `oversatt.js` laddas i förväg och översätter en replik när användaren trycker på bubblan. Orden visas allt eftersom. Översättaren får texten med pauser från `pauser.js`; den visade texten ändras inte. Ser resultatet oöversatt ut (`oversattkoll.js`) görs ett försök till, och sedan får användaren veta att det är osäkert.
 6. Rättas en text stoppas översättaren, orden görs om för den repliken och översättaren startas igen.
 7. Texten, orden och översättningarna sparas med boken efter varje steg (`keepText` i `app.js`). En läst sida visas direkt nästa gång. Foton och PDF:er som läses utan att sparas lämnar inget efter sig.
 
@@ -59,7 +59,7 @@ Vad varje fil gör, teknikvalen, licenserna och hur modellerna är ändrade stå
 - Modellernas storlekar i `modeller.js` måste stämma på byten, annars avbryts nedladdningen. Adresserna till Hugging Face pekar på en fast version.
 - Ändras översättarens eller läsmodellens filer måste användaren ladda ned dem igen. Undvik det, och säg till i förväg.
 - `localStorage` får bara innehålla vilket steg som pågick (`steg`), för att kunna berätta om en krasch, och valt utseende (`skin`). Aldrig innehåll.
-- Böckerna ligger i IndexedDB, `mangahjalpen`. Ändras hur de sparas måste gamla böcker följa med. Ändras orden, ordlistan eller hur de sparas: höj `WORDS_VERSION` i `app.js`, så slås sparade ord upp igen.
+- Böckerna ligger i IndexedDB, `mangahjalpen`. Ändras hur de sparas måste gamla böcker följa med. Ändras orden, ordlistan eller hur de sparas: höj `WORDS_VERSION` i `app.js`, så görs sparade ord och översättningar om. Bubblorna och användarens rättningar behålls.
 - Det som skiljer utseendena åt hör hemma i `skin-*.css`, inte i JavaScript. Nytt i gränssnittet ska kontrolleras i alla tre.
 - Uppläsning får bara använda röster med `localService`, eller Apples egna.
 - Texter i appen är korta och på vanlig svenska.

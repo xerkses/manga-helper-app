@@ -3,6 +3,7 @@ import "./vendor/kuromoji/kuromoji.js";
 import { hiragana } from "./kana.js";
 import { explain, groupTokens, splitText, wantedForms } from "./ordanalys.js";
 import { readLine } from "./ordbok.js";
+import { withPauses } from "./pauser.js";
 
 const tokenizer = () => new Promise((done, fail) =>
   self.kuromoji.builder({ dicPath: "vendor/kuromoji/" }).build((error, t) => error ? fail(error) : done(t)));
@@ -24,7 +25,7 @@ async function eachLine(url, use) {
 
 onmessage = async ({ data: texts }) => {
   try {
-    const t = await tokenizer(), groups = texts.map(text => groupTokens(splitText(text, t)));
+    const t = await tokenizer(), tokens = texts.map(text => splitText(text, t)), groups = tokens.map(groupTokens);
     const wanted = wantedForms(groups), found = new Map();
     await eachLine("models/ordbok/ord.tsv.gz", line => readLine(line, wanted, found));
     const words = groups.map(g => explain(g, found));
@@ -33,6 +34,6 @@ onmessage = async ({ data: texts }) => {
       const [c, meaning, on, kun] = line.split("\t");
       if (chars.has(c)) kanji[c] = { meaning, on: hiragana(on), kun: kun.replace(/\.([^・-]+)/g, "（$1）") };   // delen inom parentes skrivs med kana
     });
-    postMessage({ words, kanji });
+    postMessage({ words, kanji, paused: tokens.map(withPauses) });
   } catch (e) { postMessage({ error: String(e?.message ?? e) }); }
 };
