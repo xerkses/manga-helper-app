@@ -52,29 +52,54 @@
 <fieldset id="skins"><legend>Utseende</legend></fieldset>
 <div id="books" hidden><h2>Bokhyllan</h2><p><span id="booksize"></span>. Kopiorna finns bara i den här appen på telefonen.</p><button id="removebooks">Ta bort alla böcker</button></div>
 <h2>Modellerna</h2><p>Behövs för att läsa och översätta utan nät.</p><button id="remove">Ta bort modellerna</button>
-<fieldset id="speeds"><legend>Hastighet</legend><p>Lugn är säkrast. Snabb tar mer av telefonen. Prova vad din klarar. Tiden står längst ned under en sida som nyss har lästs.</p></fieldset>
+<fieldset id="speeds"><legend>Hastighet</legend><p>Lugn är säkrast. Snabb tar mer av telefonen. Prova vad din klarar. Tiden står i menyn (•••) på en sida som nyss har lästs.</p></fieldset>
 <label class="speed"><input type="checkbox" id="ahead">Läs nästa sida i förväg</label>
 <p>Medan du läser översätts hela sidan, och sedan läses nästa sida i boken. Det drar mer batteri.</p>
 <small id="restart" hidden>Läget Snabb börjar gälla när du har stängt appen helt och öppnat den igen.</small>
 <small class="src">Foton sparas aldrig. Ordförklaringarna bygger på JMdict och KANJIDIC2 från <a href="https://www.edrdg.org/">EDRDG</a>, licens CC BY-SA 4.0. Streckordningen kommer från <a href="https://kanjivg.tagaini.net/">KanjiVG</a> av Ulrich Apel, licens CC BY-SA 3.0.</small>
 </details>
-<small id="version">Version 0.27.0</small>
+<small id="version">Version 0.28.0</small>
 </main>
 
 <main id="read" hidden>
-<div id="bar"><button id="clear" aria-label="Ta bort sidan"><svg class="icon" aria-hidden="true"><use href="#i-back"/></svg></button><span id="status" role="status"></span></div>
+<div id="bar">
+<button id="clear" class="plain" aria-label="Ta bort sidan"><svg class="icon" aria-hidden="true"><use href="#i-back"/></svg></button>
+<div id="where"><button id="place" class="plain"><span id="placetext"></span><svg class="icon" aria-hidden="true"><use href="#i-down"/></svg></button><small id="status" role="status"></small></div>
+<button id="more" class="plain" aria-label="Meny"><svg class="icon" aria-hidden="true"><use href="#i-more"/></svg></button>
+</div>
 <div id="err" role="alert" hidden><p></p><button id="again">Försök igen</button></div>
 <div id="frame"><div id="page"></div></div>
-<div id="pdf" hidden>
-<input type="range" id="slider" dir="rtl" min="1" aria-label="Bläddra i boken">
-<div class="row"><button id="next" aria-label="Nästa sida"><svg class="icon" aria-hidden="true"><use href="#i-left"/></svg></button><button id="readpdf" class="main"><svg class="icon" aria-hidden="true"><use href="#i-scan"/></svg>Läs sidan</button><button id="previous" aria-label="Förra sidan"><svg class="icon" aria-hidden="true"><use href="#i-right"/></svg></button></div>
-<label>Sida <input type="number" id="number" min="1" inputmode="numeric"> <span id="pages"></span></label>
-</div>
-<button id="reread" hidden><svg class="icon" aria-hidden="true"><use href="#i-again"/></svg>Läs om sidan</button>
-<small id="time"></small>
 </main>
 
 <section id="sheet" aria-label="Översättning" hidden></section>
+
+<!-- Raden längst ned: bläddra i boken, eller gå mellan bubblorna när en är vald -->
+<div id="tools" hidden>
+<div id="turn">
+<button id="next" aria-label="Nästa sida"><svg class="icon" aria-hidden="true"><use href="#i-left"/></svg></button>
+<button id="readpdf" class="main"><svg class="icon" aria-hidden="true"><use href="#i-scan"/></svg>Läs sidan</button>
+<button id="begin" class="main"></button>
+<button id="previous" aria-label="Förra sidan"><svg class="icon" aria-hidden="true"><use href="#i-right"/></svg></button>
+</div>
+<div id="nav" hidden>
+<button id="left" aria-label="Nästa bubbla"><svg class="icon" aria-hidden="true"><use href="#i-left"/></svg></button>
+<b id="count"></b>
+<button id="right" aria-label="Förra bubblan"><svg class="icon" aria-hidden="true"><use href="#i-right"/></svg></button>
+</div>
+</div>
+
+<dialog id="goto" aria-label="Gå till en sida"><form method="dialog">
+<input type="range" id="slider" dir="rtl" min="1" aria-label="Bläddra i boken">
+<label>Sida <input type="number" id="number" min="1" inputmode="numeric"> <span id="pages"></span></label>
+<button value="go" class="main">Gå till sidan</button>
+<button value="" formnovalidate>Avbryt</button>
+</form></dialog>
+<dialog id="menu" aria-label="Meny"><form method="dialog">
+<button id="fix" value="fix"><svg class="icon" aria-hidden="true"><use href="#i-pen"/></svg>Rätta texten</button>
+<button id="reread" value="again"><svg class="icon" aria-hidden="true"><use href="#i-again"/></svg>Läs om sidan</button>
+<button value="">Stäng</button>
+<small id="time"></small>
+</form></dialog>
 <dialog id="ask"></dialog>
 <dialog id="big" aria-label="Tecknet i stor storlek"></dialog>
 <!-- Ikonerna på knapparna. Används med <use> här och med icon() i src/utils/dom.ts. -->
@@ -82,6 +107,8 @@
 <symbol id="i-back" viewBox="0 0 24 24"><path d="M20 12H5M11 5l-7 7 7 7"/></symbol>
 <symbol id="i-left" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></symbol>
 <symbol id="i-right" viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></symbol>
+<symbol id="i-down" viewBox="0 0 24 24"><path d="M5 9l7 7 7-7"/></symbol>
+<symbol id="i-more" viewBox="0 0 24 24"><path d="M5 12h.01M12 12h.01M19 12h.01" stroke-width="4"/></symbol>
 <symbol id="i-close" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
 <symbol id="i-scan" viewBox="0 0 24 24"><path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3M8 9.5h8M8 14.5h5"/></symbol>
 <symbol id="i-again" viewBox="0 0 24 24"><path d="M19.5 12a7.5 7.5 0 1 1-2.2-5.3L20 9.5M20 4v5.5h-5.5"/></symbol>

@@ -44,6 +44,7 @@ Det finns bara en webbadress, och den visar den av grenarna som pushades senast.
 | **IndexedDB** för bokhyllan | webbläsarens egen databas, klarar stora filer utan att läsa in dem i minnet. En webbapp på iPhone kan inte öppna originalet igen själv, så PDF:en sparas som kopia. Läst text och översättningar sparas med boken, så att sidan inte behöver läsas igen |
 | **Ikonerna ritas som SVG i `public/index.html`** | de få ikoner som behövs, utan bibliotek. De tar färg efter utseendet |
 | **Tre utseenden som egna CSS-filer** | samma sida och kod för alla. Varje skin sätter bara färger, typsnitt och form |
+| **Panelen i läsvyn är egen kod**, med webbläsarens vanliga rutor för menyn och sidvalet | den har bara två lägen, låg och hög, så ett bibliotek skulle bli mer att förstå än de få raderna i `panel.ts` |
 | **Typsnitt med bara latinska bokstäver** | cirka 80 kB i stället för flera MB. Japanska tecken tas från telefonens egna typsnitt |
 | **Kuromoji** delar upp texten i ord | färdigt bibliotek som fungerar utan nät |
 | **KanjiVG** visar hur tecken ritas | en stor öppen samling med streckordning för kana och kanji. Linjerna ritas direkt av webbläsaren |
@@ -69,6 +70,7 @@ Det finns bara en webbadress, och den visar den av grenarna som pushades senast.
 | `rost.ts` | läser upp med telefonens egen röst |
 | `skin.ts` | byter utseende och minns valet |
 | `stortecken.ts` | visar ett tecken stort och ritar det streck för streck |
+| `panel.ts` | panelen med repliken: låg eller hög, och att dra i den |
 | `svep.ts` | känner av när ett finger drar i sidled |
 | **`src/services/`** | **hämtar, sparar och startar arbete** |
 | `arbetare.ts` | startar och stoppar arbetarna, en i taget, och minns vilket steg som pågick om appen kraschar |

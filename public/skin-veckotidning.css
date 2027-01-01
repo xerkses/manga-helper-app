@@ -12,6 +12,8 @@
   --hit-ink: #fff;
   --hit-edge: #1f1b6b;
   --mark: #d92c1c;
+  --chosen: #1f1b6b;
+  --chosen-ink: #fff;
   --focus: #d92c1c;
   --slide: #1f1b6b;
   --edge: 4px;
@@ -122,7 +124,7 @@
     border-top: 5px solid #1f1b6b;
     background: #ffd3dc;
   }
-  #nav {
+  .grip {
     background: #ffd3dc;
   }
   .jp {   /* repliken står i en pratbubbla */

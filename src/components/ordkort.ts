@@ -40,9 +40,12 @@ export function wordList(words: Part[], kanji: KanjiMap) {
   return el("ol", { className: "words" }, ...words.filter(isWord).map(word => wordCard(word, kanji)));
 }
 
+// En rad med ordet, uttalet och betydelsen. Tryck på den för tecknen och resten.
 function wordCard(word: Word, kanji: KanjiMap) {
-  const card = el("li", {},
-    el("p", { className: "word" }, el("span", { lang: "ja" }, ...colored(word.text, word, kanji)), " ", el("small", { textContent: word.kind })),
+  const card = el("details", {},
+    el("summary", { className: "word" }, el("span", { lang: "ja" }, ...onlyColors(word.text)),
+      el("b", { textContent: latin(word.reading) }), inShort(word)),
+    el("small", { textContent: word.kind }),
     el("p", { className: "yomi" }, japanese(word.reading), " ", el("b", { textContent: latin(word.reading) }),
       listenButton(word.reading, `Lyssna på ${word.text}`)),
     ...signs(word, kanji));
@@ -51,7 +54,15 @@ function wordCard(word: Word, kanji: KanjiMap) {
   if (word.endings.length) card.append(endings(word));
   const known = word.kanji.filter(c => kanji[c]);
   if (known.length) card.append(kanjiDetails(known, kanji));
-  return card;
+  return el("li", {}, card);
+}
+// Utan tryck på tecknen, för hela raden är en knapp
+const onlyColors = (text: string) => [...text].map(c => el("span", { className: script(c) ?? "", textContent: c }));
+function inShort(word: Word) {
+  const [first, second] = word.meanings;
+  if (!first) return el("span", { className: "short", textContent: "finns inte i ordlistan" });
+  const text = first.sv || !second || second.sv ? first.text : `${first.text}, ${second.text}`;
+  return el("span", { className: "short", lang: first.sv ? "sv" : "en", textContent: text });
 }
 const withNote = (text: string, note: string) => note ? `${text}（${note}）` : text;
 

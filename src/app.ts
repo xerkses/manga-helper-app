@@ -1,13 +1,14 @@
 // Skärmen: nedladdning, sidan med bubblor och panelen för den valda bubblan
 import { Stopped, interruptTranslation, jobRunning, runJob, startTranslator, stopJob, stopTranslator, takeCrashedStep, translateText, translatorReady } from "./services/arbetare.ts";
 import { bookFile, listBooks, removeAllBooks, removeBook, saveBook, savedText, saveText, updateBook } from "./services/bocker.ts";
-import { $, el, icon, megabytes } from "./utils/dom.ts";
+import { $, el, megabytes } from "./utils/dom.ts";
 import { ask } from "./components/fraga.ts";
 import { showLibrary } from "./components/hylla.ts";
 import { calmerHint, coreCount } from "./services/karnor.ts";
 import { download, missingFiles, removeModels, removeOld } from "./services/modeller.ts";
 import { columnLengths } from "./layout/spalter.ts";
 import { looksUntranslated } from "./language/oversattkoll.ts";
+import { grip, watchPanelDrag } from "./components/panel.ts";
 import { legend, sentence, wordList } from "./components/ordkort.ts";
 import { listenButton, stopSpeaking } from "./components/rost.ts";
 import { grayArea, loadPhoto, makeCover } from "./services/sida.ts";
@@ -21,12 +22,14 @@ import type { Book, Bubble, KanjiMap, ReadBubble, ReadJob, SavedBubble, SavedTex
 
 let page: HTMLCanvasElement | null = null;
 let turning = false;   // sant medan en sida i PDF:en byts
+let waiting = false;   // sant när sidbytet tar så lång tid att det måste synas
 interface OpenPdf { file: File; number: number; pages: number; id?: string }   // id finns om den är sparad i bokhyllan
 let pdf: OpenPdf | null = null;   // när sidan kommer från en PDF
 let bubbles: Bubble[] = [];
 let reading = false;   // sant medan sidan läses. Ord och översättning får vänta, för de ryms inte i minnet samtidigt.
 let attempt = 0;       // hur många gånger sidan har lästs om
 let current = -1;      // vald bubbla, -1 om ingen
+let latest = 0;        // bubblan som valdes senast, för att kunna öppna panelen igen
 let kanji: KanjiMap = {};   // förklaringar av sidans kanji
 const WORDS_VERSION = 3;   // höj när orden eller översättningarna blir annorlunda, så görs de sparade om
 let wordsReady: Promise<void> = Promise.resolve();   // klart när orden är uppslagna, så att översättaren kan vänta på minnet
@@ -172,15 +175,20 @@ onPick("photo", async file => {
 function showPage(canvas: HTMLCanvasElement) {
   page = canvas;
   showCanvas(canvas);
+  showReader();
+}
+
+function showReader() {
   $("start").hidden = true;
   $("read").hidden = false;
+  $("placetext").textContent = pdf ? `Sida ${pdf.number} av ${pdf.pages}` : "Foto";
+  showTools();
 }
 
 // I en PDF bläddrar man fram till rätt sida innan den läses, för läsningen tar tid
 async function openPdf(opened: OpenPdf) {
   pdf = opened;
-  $("start").hidden = true;
-  $("read").hidden = $("pdf").hidden = false;
+  showReader();
   $("clear").ariaLabel = "Stäng boken";
   await turnTo(opened.number);
 }
@@ -190,22 +198,23 @@ async function turnTo(number: number) {
   const mine = pdf, side = number > pdf.number ? "next" : "previous", turned = number !== pdf.number;
   const readDirectly = number === nextInTurn;   // appen var på väg dit, så användaren ska inte behöva trycka på Läs sidan
   forgetText();
-  $("status").textContent = "Svep till rätt sida och tryck på Läs sidan.";
+  $("status").textContent = "Svep till sidan du vill läsa.";
   // En förberedd sida visas direkt. Visa bara att man måste vänta om det tar tid, annars blinkar det.
   let text: SavedText | undefined;   // det som redan är läst på sidan
   let back: Promise<void> | null = null;   // klart när en halvdragen sida har glidit tillbaka
   const showWaiting = () => {
     if (pdf !== mine) return;
     $("status").textContent = "Öppnar sidan …";
-    for (const control of $("pdf").querySelectorAll<HTMLButtonElement | HTMLInputElement>("button, input")) control.disabled = true;
+    waiting = true;
+    showTools();
     if (turned) back = slideBack();
   };
   const looking = mine.id ? savedText(mine.id, number).catch(e => { console.warn(e); return undefined; }) : undefined;
-  const waiting = setTimeout(showWaiting, 100);
+  const timer = setTimeout(showWaiting, 100);
   if (!turned) showWaiting();   // boken öppnas, så det finns ingen sida att visa än
   try {
     const { canvas, pages } = await getPage(mine.file, number);
-    clearTimeout(waiting);
+    clearTimeout(timer);
     await back;
     if (pdf === mine && turned) await slideTo(canvas, side);
     if (pdf !== mine) return;   // PDF:en stängdes under tiden
@@ -214,34 +223,21 @@ async function turnTo(number: number) {
     if (pdf !== mine) return;
     showPage(canvas);
   } catch (e) {
-    clearTimeout(waiting);
+    clearTimeout(timer);
     if (pdf !== mine) return;
     console.warn(e);
     closePage();
     return note(pdfError(e));
   }
-  turning = false;
-  showPlace(mine);
+  turning = waiting = false;
+  $("status").textContent = "Svep till sidan du vill läsa.";
   if (text) showSavedText(text);
   if (mine.id) rememberPlace({ ...mine, id: mine.id });
   prepareNeighbours(mine);
-  if (!text && readDirectly) startReading();
+  if (!text && readDirectly) readPage(); else showTools();
 }
 const prepareNeighbours = ({ file, number, pages }: OpenPdf) =>
   prepareAround(file, number, pages, (beside, canvas) => placeBeside(canvas, beside > number ? "next" : "previous"));
-// Knapparna, reglaget och sidnumret under sidan
-function showPlace({ number, pages }: OpenPdf) {
-  const numberBox = $<HTMLInputElement>("number"), slider = $<HTMLInputElement>("slider");
-  $("status").textContent = "Svep till rätt sida och tryck på Läs sidan.";
-  $<HTMLButtonElement>("previous").disabled = number === 1;
-  $<HTMLButtonElement>("next").disabled = number === pages;
-  numberBox.disabled = $<HTMLButtonElement>("readpdf").disabled = false;
-  slider.disabled = pages === 1;
-  numberBox.value = String(number);
-  numberBox.max = slider.max = String(pages);
-  slider.value = String(number);   // efter max, annars stannar den på det gamla största talet
-  $("pages").textContent = `av ${pages}`;
-}
 function pdfError(e: unknown) {
   if (errorName(e) === "PasswordException") return "PDF:en är låst med lösenord och går inte att öppna här.";
   return "PDF:en gick inte att öppna. Den kan vara skadad eller kopieringsskyddad.";
@@ -268,14 +264,58 @@ function turnToWritten() {
   const wanted = Math.min(pdf.pages, Math.max(1, Math.round(box.valueAsNumber) || pdf.number));
   if (wanted === pdf.number) box.value = String(wanted); else turnTo(wanted);
 }
-$("number").onchange = turnToWritten;
 $("slider").oninput = () => { $<HTMLInputElement>("number").value = $<HTMLInputElement>("slider").value; };
-$("slider").onchange = turnToWritten;
-function startReading() {
-  $<HTMLButtonElement>("readpdf").disabled = true;
-  readPage();
+$("number").oninput = () => { $<HTMLInputElement>("slider").value = $<HTMLInputElement>("number").value; };
+// Sidnumret överst öppnar en ruta där man kan hoppa långt
+$("place").onclick = () => {
+  if (!pdf || turning) return;
+  const numberBox = $<HTMLInputElement>("number"), slider = $<HTMLInputElement>("slider");
+  numberBox.max = slider.max = String(pdf.pages);
+  numberBox.value = slider.value = String(pdf.number);   // efter max, annars stannar reglaget på det gamla största talet
+  $("pages").textContent = `av ${pdf.pages}`;
+  openDialog("goto", answer => { if (answer) turnToWritten(); });
+};
+$("readpdf").onclick = () => { if (!turning) readPage(); };
+function openDialog(id: string, onAnswer: (answer: string) => void) {
+  const dialog = $<HTMLDialogElement>(id);
+  dialog.returnValue = "";
+  dialog.onclose = () => onAnswer(dialog.returnValue);
+  dialog.showModal();
 }
-$("readpdf").onclick = () => { if (!turning) startReading(); };
+
+// ---- Raden längst ned ----
+function showTools() {
+  if (turning && !waiting) return;   // raden ändras först när den nya sidan är på plats, annars blinkar den
+  const hasText = !!bubbles.length, isChosen = current >= 0, number = pdf?.number ?? 1;
+  const disable = (id: string, disabled: boolean) => { $<HTMLButtonElement>(id).disabled = disabled; };
+  $("tools").hidden = !page && !pdf || !pdf && !hasText;
+  $("turn").hidden = isChosen;
+  $("nav").hidden = !isChosen;
+  $("next").hidden = $("previous").hidden = !pdf;
+  disable("next", waiting || number === pdf?.pages);
+  disable("previous", waiting || number === 1);
+  $("readpdf").hidden = !pdf || hasText;
+  disable("readpdf", waiting || reading || !$("err").hidden);
+  $("begin").hidden = !hasText;
+  $("begin").textContent = `Visa bubbla ${latest + 1}`;
+  $("count").textContent = `${current + 1} av ${bubbles.length}`;
+  disable("left", current === bubbles.length - 1);
+  disable("right", current === 0);
+  disable("place", waiting || !pdf);
+  $("more").style.visibility = hasText && !reading ? "" : "hidden";
+}
+// Nästa bubbla är åt vänster, för man läser från höger till vänster
+$("left").onclick = () => select(current + 1);
+$("right").onclick = () => select(current - 1);
+$("begin").onclick = () => select(latest);
+$("more").onclick = () => {
+  if (!bubbles.length) return;
+  $("fix").hidden = current < 0;
+  openDialog("menu", answer => {
+    if (answer === "fix") startEditing();
+    if (answer === "again") askToReadAgain();
+  });
+};
 
 // ---- Den lästa texten sparas med boken ----
 function showSavedText(saved: SavedText) {
@@ -283,7 +323,6 @@ function showSavedText(saved: SavedText) {
   attempt = saved.attempt ?? 0;
   const isOld = saved.wordsVersion !== WORDS_VERSION;
   bubbles = isOld ? saved.bubbles.map(({ text, box, edited }) => ({ text, box, edited, state: "new" })) : saved.bubbles;
-  $<HTMLButtonElement>("readpdf").disabled = true;
   showBubbles();
   $("time").textContent = "Texten är redan läst.";
   const missing = bubbles.filter(b => !b.words);
@@ -311,6 +350,7 @@ async function readPage() {
   if (!thisPage) return;
   let took = "";
   reading = true;
+  showTools();
   try {
     await freeNeighbours();
     if (page !== thisPage) return;
@@ -318,7 +358,8 @@ async function readPage() {
     if (page !== thisPage) return bitmap.close();   // sidan togs bort under tiden
     const cores = coreCount(), job: ReadJob = { bitmap, attempt, cores };
     const onStep = (text: string) => { $("status").textContent = text; };
-    await runJob("las", job, { step: "läsa sidan", transfer: [bitmap], onStep, onBubble: addBubble });
+    const onBubble = (bubble: ReadBubble) => { if (page === thisPage) addBubble(bubble); };   // den sista kan komma när man just har bläddrat
+    await runJob("las", job, { step: "läsa sidan", transfer: [bitmap], onStep, onBubble });
     took = `${secondsSince(began)} med ${cores === 1 ? "1 kärna" : cores + " kärnor"}`;
   } catch (e) {
     if (e instanceof Stopped || page !== thisPage) return;
@@ -394,9 +435,7 @@ function addBubble(bubble: ReadBubble) {
   bubbles.push({ ...bubble, state: "new" });
   if (bubbles.length === 1) return show(0);
   $("page").append(bubbleButton(bubble, bubbles.length - 1));
-  if (current < 0) return;
-  $("count").textContent = countText();
-  $<HTMLButtonElement>("left").disabled = false;
+  showTools();
 }
 // Ett nytt försök görs med andra inställningar, se las.ts
 function readAgain() {
@@ -417,12 +456,13 @@ function showError(text: string) {
   $("status").textContent = "";
   $("err").querySelector("p")!.textContent = text;
   $("err").hidden = false;
+  showTools();
 }
 
 function showBubbles() {
   drawBubbles();
-  $("status").textContent = `${bubbles.length} bubblor. Tryck på en, börja med 1.`;
-  $("reread").hidden = false;
+  $("status").textContent = bubbles.length === 1 ? "1 bubbla" : `${bubbles.length} bubblor`;
+  showTools();
 }
 function drawBubbles() {
   $("page").querySelectorAll(".bub").forEach(button => button.remove());
@@ -439,12 +479,12 @@ function bubbleButton({ text, box }: ReadBubble, i: number) {
 // Släpper texten och allt som pågår. Bilden syns tills en ny sida är på plats.
 function forgetText() {
   stopSpeaking();
-  page = null; bubbles = []; attempt = 0; current = -1; kanji = {}; reading = false;
+  page = null; bubbles = []; attempt = 0; current = -1; latest = 0; kanji = {}; reading = false;
   stopAhead();
   stopJob();
   stopTranslator();
   drawBubbles();
-  $("err").hidden = $("reread").hidden = true;
+  $("err").hidden = true;
   $("status").textContent = $("time").textContent = "";
   render();
 }
@@ -454,8 +494,9 @@ function closePage() {
   keepOnly([]);
   $("page").replaceChildren();
   pdf = null;
-  turning = false;
-  $("read").hidden = $("pdf").hidden = true;
+  turning = waiting = false;
+  $("read").hidden = true;
+  showTools();
   $("clear").ariaLabel = "Ta bort sidan";
   $("start").hidden = false;
   scrollTo(0, 0);
@@ -463,11 +504,11 @@ function closePage() {
 }
 $("clear").onclick = closePage;
 $("again").onclick = readAgain;
-$("reread").onclick = async () => {
+async function askToReadAgain() {
   const text = "Sidan har rättningar som du har gjort. De försvinner om sidan läses om.";
   if (bubbles.some(b => b.edited) && await ask("Läsa om sidan?", text, { keep: "Behåll rättningarna", again: "Läs om sidan" }) !== "again") return;
   readAgain();
-};
+}
 
 // ---- Ord och översättning ----
 // Slår upp orden i bubblorna i list. Ger ett löfte som alltid blir klart, även om det går fel.
@@ -547,6 +588,7 @@ function correct(b: Bubble, text: string) {
 
 // ---- Panelen ----
 function select(i: number) {
+  if (!bubbles[i]) return;   // sidan byts just nu
   show(i);
   if (bubbles[i].state !== "new" || reading) return;
   if (readsAhead()) interruptTranslation();   // det användaren väntar på går före. Den avbrutna görs om sedan.
@@ -554,75 +596,82 @@ function select(i: number) {
 }
 // Markerar bubblan och öppnar panelen
 function show(i: number) {
-  current = i;
+  current = latest = i;
   drawBubbles();
   render();
   $("sheet").scrollTop = 0;
-  scrollToBubble(bubbles[i]);
+  makeRoom();
 }
+function closePanel() {
+  stopSpeaking();
+  current = -1;
+  drawBubbles();
+  render();
+}
+watchPanelDrag(closePanel);
+// Ger sidan plats att rulla upp ovanför panelen, och flyttar den om den valda bubblan är skymd
+function makeRoom() {
+  document.body.style.setProperty("--sheet", (isWide() ? 0 : $("sheet").offsetHeight) + "px");
+  if (bubbles[current]) scrollToBubble(bubbles[current]);
+}
+new ResizeObserver(makeRoom).observe($("sheet"));
+const isWide = () => innerWidth >= 900;   // då ligger panelen bredvid sidan, se stil.css
 function scrollToBubble({ box }: Bubble) {
   const area = $("page").getBoundingClientRect();
-  const visible = innerWidth < 900 ? innerHeight * .5 : innerHeight;   // på smal skärm täcker panelen nederdelen
+  const top = $("bar").offsetHeight, bottom = $("tools").offsetTop - (isWide() ? 0 : $("sheet").offsetHeight);
+  const bubbleTop = area.top + box.y * area.height, height = box.h * area.height;
+  if (bubbleTop >= top + 12 && bubbleTop + height <= bottom - 6) return;   // syns redan
   const calm = matchMedia("(prefers-reduced-motion:reduce)").matches;
-  scrollTo({ top: area.top + scrollY + (box.y + box.h / 2) * area.height - visible / 2, behavior: calm ? "auto" : "smooth" });
+  scrollTo({ top: scrollY + bubbleTop + height / 2 - (top + bottom) / 2, behavior: calm ? "auto" : "smooth" });
 }
 
 let written: Bubble | null = null;   // bubblan vars text man håller på att rätta
 function render() {
   const sheet = $("sheet"), b: Bubble | undefined = bubbles[current];
   sheet.hidden = !b;
-  document.body.classList.toggle("open", !!b);
+  showTools();
   if (!b) return sheet.replaceChildren();
   if (b.editing && written === b && document.getElementById("edit")) return;   // rör inte texten medan den skrivs
   const scrolled = sheet.scrollTop;
-  sheet.replaceChildren(navigation(), ...(b.editing ? editor(b) : [...original(b), ...translation(b), ...wordSection(b), ...(reading ? [] : [editButton(b)])]));
+  const rest = el("div", { className: "rest" }, ...wordSection(b));   // visas när panelen är hög
+  if (b.edited) rest.append(el("small", { textContent: "Texten är rättad av dig." }));
+  sheet.replaceChildren(grip(closePanel), ...(b.editing ? editor(b) : [...original(b), ...translation(b), rest]));
   sheet.scrollTop = scrolled;
 }
 type ButtonProps = Partial<HTMLButtonElement>;
 const button = (text: string, onclick: () => void, props: ButtonProps = {}) => el("button", { textContent: text, onclick, ...props });
-const iconButton = (name: string, label: string, onclick: () => void, props: ButtonProps = {}) => el("button", { ariaLabel: label, onclick, ...props }, icon(name));
 const row = (...children: (Node | string)[]) => el("div", { className: "row" }, ...children);
 
-const countText = () => `${current + 1} av ${bubbles.length}`;
-// Nästa bubbla är åt vänster, för man läser från höger till vänster
-function navigation() {
-  return el("div", { id: "nav" },
-    iconButton("left", "Nästa bubbla", () => select(current + 1), { id: "left", disabled: current === bubbles.length - 1 }),
-    el("b", { id: "count", textContent: countText() }),
-    iconButton("right", "Förra bubblan", () => select(current - 1), { disabled: current === 0 }),
-    iconButton("close", "Stäng", () => { stopSpeaking(); current = -1; drawBubbles(); render(); }));
-}
 function original(b: Bubble) {
-  const out: HTMLElement[] = [
+  return [el("div", { className: "line" },
     el("p", { lang: "ja", className: "jp" }, ...(b.words ? sentence(b.words, kanji) : [b.text])),
-    row(listenButton(b.text, "Lyssna på hela repliken")),
-    legend(),
-  ];
-  if (b.edited) out.push(el("small", { textContent: "Rättad av dig." }));
-  return out;
+    listenButton(b.text, "Lyssna på hela repliken"))];
 }
 function translation(b: Bubble) {
   const english = (text: string) => el("p", { lang: "en", className: "en", textContent: text });
   if (b.state === "done") {
-    const out = [el("h2", { textContent: "Ungefär på engelska" }), english(b.english || "Översättningen blev tom.")];
-    if (b.unsure) out.push(el("p", { className: "from", textContent: "Översättaren klarade inte hela repliken. Lita hellre på orden nedanför." }));
+    const out = [el("small", { textContent: "Ungefär på engelska" }), english(b.english || "Översättningen blev tom.")];
+    if (b.unsure) out.push(el("p", { className: "from", textContent: "Översättaren klarade inte hela repliken. Lita hellre på orden." }));
     return out;
   }
   if (b.state === "error") return [el("p", { textContent: "Översättningen misslyckades. Försök igen." + calmerHint() }), row(button("Försök igen", () => retryTranslation(b)))];
+  if (reading) return [el("p", { textContent: "Orden och översättningen kommer när hela sidan är läst." })];
   if (b.state !== "loading") return [];
   const status = el("p", { textContent: translatorReady() ? "Översätter …" : "Startar översättaren …" });
   return b.english ? [english(b.english), status] : [status];
 }
 function wordSection(b: Bubble) {
-  if (reading) return [el("p", { textContent: "Orden och översättningen kommer när hela sidan är läst." })];
-  const title = el("h2", { textContent: "Ord för ord" });
-  if (b.wordsError) return [title, el("p", { textContent: "Orden kunde inte slås upp." }), row(button("Försök igen", () => redoWords(b)))];
-  if (!b.words) return [title, el("p", { textContent: "Slår upp orden …" })];
+  if (reading) return [];
+  if (b.wordsError) return [el("p", { textContent: "Orden kunde inte slås upp." }), row(button("Försök igen", () => redoWords(b)))];
+  if (!b.words) return [el("p", { textContent: "Slår upp orden …" })];
   b.wordsNode ??= wordList(b.words, kanji);   // sparas, så att det man har fällt ut förblir öppet
-  return [title, b.wordsNode];
+  return [b.wordsNode, legend()];
 }
-function editButton(b: Bubble) {
-  return row(el("button", { className: "edit", onclick: () => { b.editing = true; render(); $("edit").focus(); } }, icon("pen"), "Rätta texten"));
+function startEditing() {
+  if (!bubbles[current]) return;
+  bubbles[current].editing = true;
+  render();
+  $("edit").focus();
 }
 function editor(b: Bubble) {
   const box = el("textarea", { id: "edit", lang: "ja", rows: 3, value: b.text, ariaLabel: "Rätta den japanska texten" });

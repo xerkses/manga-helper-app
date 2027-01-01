@@ -13,11 +13,12 @@ Webbapp för mobilen som hjälper en nybörjare att läsa japansk manga: fota en
 - **Språk:** gränssnitt, partiklar, böjningar och småord förklaras på svenska. Översättning, ord och kanji är på engelska.
 - Läsordning: rad för rad, höger till vänster. I böcker ligger nästa sida till vänster, så man sveper åt höger för att gå framåt.
 - **Knappar:** bara ikon där symbolen är självklar (pilar, kryss, högtalare), annars ikon och text. En knapp med bara ikon ska ha `aria-label`. Viktiga val i frågor har alltid text.
+- **Läsvyn ska vara lugn.** Mangasidan är viktigast. Panelen visar först bara repliken och översättningen, och användaren drar själv upp orden. Det som sällan behövs ligger i menyn (•••).
 - **Tre utseenden** att välja mellan: Bläck (förvalt), Bokhylla och Veckotidning. Alla ska ha samma funktioner.
 - Användaren ska kunna rätta texten om den lästs fel.
 - **Checka in och pusha bara när användaren ber om det.** Allt på `main` publiceras på webben inom några minuter.
 - **Större ändringar görs på en egen gren**, till exempel nya funktioner eller ett nytt utseende. Små rättningar görs direkt på `main`. Grenen läggs ihop med `main` först när användaren har provat och säger till. Den senast pushade grenen syns på webben.
-- **Håll listan `branches: [main, flera-karnor]` i `.github/workflows/publicera.yml` aktuell.** Lägg till en ny gren när den skapas, och ta bort den ur listan när grenen tas bort. `main` ska alltid stå kvar. Påminn användaren om att göra samma ändring under Settings → Environments → github-pages på GitHub, för det går inte att göra härifrån.
+- **Håll listan `branches: [main, flera-karnor, ny-lasvy]` i `.github/workflows/publicera.yml` aktuell.** Lägg till en ny gren när den skapas, och ta bort den ur listan när grenen tas bort. `main` ska alltid stå kvar. Påminn användaren om att göra samma ändring under Settings → Environments → github-pages på GitHub, för det går inte att göra härifrån.
 - **Incheckningar görs i ägarens namn:** `xerkses <5887502+xerkses@users.noreply.github.com>`, både som författare och incheckare. Skriv inga rader om AI-verktyg i meddelandet, som `Co-Authored-By` eller länkar till sessioner. Använd aldrig ägarens riktiga e-postadress, för repot är öppet för alla.
 - Repot är öppet. Lägg aldrig in användarens foton eller mangasidor, inte heller som testdata.
 - Commit-meddelanden på svenska.
@@ -50,12 +51,19 @@ Filerna nedan ligger i `src/`. I vilken mapp står i `README.md`.
 2. En ny PDF kan sparas i bokhyllan (`bocker.ts`) eller läsas utan att sparas. Sparade böcker öppnas på sidan man var på. `sida.ts` gör en bild av fotot eller PDF-sidan. Ett foto läses direkt. I en PDF bläddrar användaren till rätt sida och trycker på **Läs sidan**. PDF:en öppnas och stängs för varje sida. `forbered.ts` ritar nästa och förra sidan i bakgrunden, och `blad.ts` låter dem följa fingret. De släpps innan texten läses, så att minnet är fritt, och förbereds igen när man byter sida eller när arbetet i förväg är klart.
 3. `las.ts` hittar textrutor, låter `ordning.ts` ordna dem och läser texten. Varje bubbla skickas och visas så fort den är läst, och den första väljs direkt. Medan sidan läses (`reading` i `app.ts`) går det inte att rätta, och ord och översättning startas först när allt är läst. **Läs om sidan** gör det igen med andra inställningar (`ATTEMPTS`), för samma bild ger annars alltid samma svar.
 4. `ord.ts` delar upp alla repliker i ord och slår upp dem. `spalter.ts` mäter spalterna i bilden, så att repliken visas med en rad per spalt. Ett ord delas aldrig, och stämmer längderna inte med texten visas repliken i ett stycke.
-5. `oversatt.ts` laddas i förväg och översätter en replik när användaren trycker på bubblan. Den första bubblan väljs av sig själv när en sida läses, men inte när en sparad sida visas, för då täcker panelen knapparna medan man bläddrar. Orden visas allt eftersom. Översättaren får texten med pauser från `pauser.ts`; den visade texten ändras inte. Ser resultatet oöversatt ut (`oversattkoll.ts`) görs ett försök till, och sedan får användaren veta att det är osäkert.
+5. `oversatt.ts` laddas i förväg och översätter en replik när användaren trycker på bubblan. Den första bubblan väljs av sig själv när en sida läses, men inte när en sparad sida visas, för då ligger bubblornas pilar där man bläddrar. Orden visas allt eftersom. Översättaren får texten med pauser från `pauser.ts`; den visade texten ändras inte. Ser resultatet oöversatt ut (`oversattkoll.ts`) görs ett försök till, och sedan får användaren veta att det är osäkert.
 6. **I förväg** (`workAhead` i `app.ts`, kan stängas av): när en sida är läst översätts resten av bubblorna. Sedan stoppas översättaren och nästa sida i boken läses och sparas (`forvag.ts`). Allt användaren gör går före och avbryter det, också den replik som översätts just då. Bläddrar man till nästa sida innan den är klar läses den direkt. Det gäller bara böcker i bokhyllan; i andra PDF:er översätts sidan, och nästa läses när man bläddrar dit.
 7. Rättas en text stoppas översättaren, orden görs om för den repliken och översättaren startas igen.
 8. Texten, orden och översättningarna sparas med boken efter varje steg (`keepText` i `app.ts`). En läst sida visas direkt nästa gång. Foton och PDF:er som läses utan att sparas lämnar inget efter sig.
 
 Vad varje fil gör, teknikvalen, licenserna och hur modellerna är ändrade står i `README.md`. Håll tabellerna där aktuella.
+
+## Läsvyn
+
+- **Överst** (`#bar`): tillbaka, sidnumret och menyn. Sidnumret öppnar en ruta för att hoppa till en annan sida. Menyn har **Rätta texten**, **Läs om sidan** och hur lång tid läsningen tog.
+- **Längst ned** (`#tools`): bläddra och **Läs sidan**, eller pilar mellan bubblorna när en är vald. `showTools` i `app.ts` är det enda stället som ändrar raden.
+- **Panelen** (`panel.ts`) ligger ovanför raden och är låg eller hög. `makeRoom` i `app.ts` flyttar sidan om den valda bubblan är skymd. På bred skärm ligger panelen bredvid och visar alltid orden.
+- Orden är en rad var. Tryck på raden för tecknen, böjningen och fler betydelser.
 
 ## Regler för koden
 
@@ -70,7 +78,7 @@ Vad varje fil gör, teknikvalen, licenserna och hur modellerna är ändrade stå
 - **Ändras innehållet i en fil i `public/models/` eller `public/vendor/` ska den få ett nytt namn.** `sw.ts` återanvänder dem från förra versionen.
 - Modellernas storlekar i `modeller.ts` måste stämma på byten, annars avbryts nedladdningen. Adresserna till Hugging Face pekar på en fast version.
 - Ändras översättarens eller läsmodellens filer måste användaren ladda ned dem igen. Undvik det, och säg till i förväg.
-- `localStorage` får bara innehålla vilket steg som pågick (`steg`), för att kunna berätta om en krasch, valt utseende (`skin`), vald hastighet (`fart`) och om nästa sida läses i förväg (`forvag`). Aldrig innehåll.
+- `localStorage` får bara innehålla vilket steg som pågick (`steg`), för att kunna berätta om en krasch, valt utseende (`skin`), vald hastighet (`fart`) om nästa sida läses i förväg (`forvag`) och om panelen är hög eller låg (`panel`). Aldrig innehåll.
 - Böckerna ligger i IndexedDB, `mangahjalpen`. Ändras hur de sparas måste gamla böcker följa med. Ändras orden, ordlistan eller hur de sparas: höj `WORDS_VERSION` i `app.ts`, så görs sparade ord och översättningar om. Bubblorna och användarens rättningar behålls.
 - Det som skiljer utseendena åt hör hemma i `skin-*.css`, inte i JavaScript. Nytt i gränssnittet ska kontrolleras i alla tre.
 - Uppläsning får bara använda röster med `localService`, eller Apples egna.

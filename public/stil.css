@@ -13,6 +13,7 @@
   display: none!important;
 }
 body {
+  --tools: 84px;   /* höjden på raden längst ned i läsaren */
   margin: 0;
   background: var(--bg);
   color: var(--ink);
@@ -64,9 +65,8 @@ button,.pick {
 /* Mellanrum till texten bredvid */
 .pick .icon,
 #readpdf .icon,
-#reread .icon,
-#big .icon,
-.edit .icon {
+#menu .icon,
+#big .icon {
   margin-right: 8px;
 }
 button:disabled {
@@ -384,21 +384,76 @@ dialog button {
 
 /* ---- Läsaren ---- */
 #bar {
+  position: sticky;
+  top: 0;
+  z-index: 1;
   display: flex;
-  gap: 10px;
   align-items: center;
-  justify-content: space-between;
-  padding: 8px 12px;
+  height: 56px;
+  background: var(--bg);
+}
+/* Knappar utan ram, där symbolen räcker */
+.plain {
+  border: 0;
+  padding: 0;
+  min-width: 52px;
+}
+#where {
+  flex: 1;
+  text-align: center;
+}
+#place {
+  min-height: 30px;
+  padding: 0 10px;
+  line-height: 1.2;
+}
+#place .icon {
+  width: 16px;
+  height: 16px;
+  margin-left: 6px;
+}
+#place:disabled {
+  opacity: 1;
+}
+#place:disabled .icon {
+  display: none;
 }
 #status {
-  min-height: 3em;   /* två rader, så att sidan inte flyttas när texten byts */
+  min-height: 1.3em;   /* så att sidnumret inte flyttas när texten byts */
+  font-size: 13px;
+  line-height: 1.3;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+#read {
+  padding-bottom: calc(var(--tools) + var(--sheet,0px));
+}
+#tools {
+  position: fixed;
+  inset: auto 0 0;
+  height: var(--tools);
+  padding: 10px 14px 20px;   /* luft till telefonens streck längst ned */
+  background: var(--bg);
+}
+#turn,#nav {
   display: flex;
   align-items: center;
-  font-weight: 700;
-  flex: 1;
+  gap: 10px;
+  max-width: 520px;
+  margin: auto;
 }
-#clear {
-  padding: 6px 13px;
+#tools button {
+  flex: 1;
+  min-height: 54px;
+  padding: 0 6px;
+}
+#tools .main {
+  flex: 2;
+}
+#count {
+  flex: 1.3;
+  text-align: center;
 }
 #frame {
   max-width: 900px;
@@ -409,6 +464,7 @@ dialog button {
 }
 #page {
   position: relative;
+  isolation: isolate;   /* den valda bubblan ska inte hamna ovanpå panelen */
 }
 /* Sidorna bredvid syns bara medan man bläddrar */
 #page .next,
@@ -437,7 +493,7 @@ dialog button {
   box-sizing: content-box;
   margin: -5px 0 0 -5px;
   padding: 3px;
-  border: 3px solid var(--mark);
+  border: 2px solid rgb(from var(--mark) r g b/.75);
   background: transparent;
   border-radius: 10px;
 }
@@ -461,8 +517,14 @@ dialog button {
   text-align: center;
 }
 .bub[aria-pressed=true] {
-  outline: 3px solid var(--mark);
-  background: rgb(from var(--mark) r g b/.18);
+  border-color: var(--chosen);
+  outline: 2px solid var(--chosen);
+  background: rgb(from var(--chosen) r g b/.2);
+  z-index: 1;
+}
+.bub[aria-pressed=true] span {
+  background: var(--chosen);
+  color: var(--chosen-ink);
 }
 #err {
   padding: 12px;
@@ -472,43 +534,76 @@ dialog button {
   background: var(--paper);
 }
 #sheet {
-  scroll-padding-top: 64px;
   position: fixed;
-  inset: auto 0 0;
-  max-height: 60%;
+  inset: auto 0 var(--tools);
+  max-height: 40%;
   overflow-y: auto;
   overscroll-behavior: contain;
   background: var(--paper);
   border-top: 3px solid var(--ink);
-  padding: 0 16px 32px;
+  padding: 0 16px 10px;
 }
-#nav {
+#sheet.tall {
+  max-height: calc(66% - var(--tools));
+}
+#sheet:not(.tall) .rest {
+  display: none;
+}
+.grip {
   position: sticky;
   top: 0;
-  display: flex;
-  gap: 8px;
-  align-items: center;
-  background: var(--paper);
-  padding: 8px 0;
   z-index: 1;
+  display: flex;
+  justify-content: center;
+  margin: 0 -16px;
+  background: var(--paper);
 }
-#nav b {
+#grip {
+  min-width: 160px;
+  border: 0;
+  padding: 7px 0 4px;
+  font-size: 14px;
+  line-height: 1.3;
+  color: var(--soft);
+}
+#grip::before {   /* handtaget */
+  content: "";
+  display: block;
+  width: 44px;
+  height: 5px;
+  margin: 0 auto 4px;
+  border-radius: 3px;
+  background: var(--soft);
+}
+#shut {
+  position: absolute;
+  right: 4px;
+}
+/* Repliken med högtalaren bredvid */
+.line {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.line .jp {
   flex: 1;
-  text-align: center;
 }
-#nav button {
-  padding: 6px 13px;
+.line .listen {
+  align-self: flex-start;
+  border: 0;
+  margin: 0 -8px 0 0;
 }
 .jp {
   font-family: var(--japanese);
-  font-size: 28px;
-  line-height: 1.9;
+  font-size: 27px;
+  line-height: 1.7;
   font-weight: 700;
   overflow-wrap: anywhere;
   margin: 4px 0;
 }
 .en {
-  font-size: 21px;
+  margin-bottom: 6px;
+  font-size: 20px;
   line-height: 1.35;
   font-weight: 700;
 }
@@ -522,20 +617,36 @@ ol.words {
   padding: 0;
 }
 ol.words>li {
-  padding: 14px 0;
+  padding: 4px 0;
   border-top: 1px solid var(--line);
 }
+/* En rad per ord */
 .word {
-  margin: 0 0 2px;
-  line-height: 1.4;
+  gap: 10px;
+  min-height: 48px;
+  line-height: 1.3;
+  color: var(--ink);
 }
-.word>:first-child {
+.word>:nth-child(1) {
+  flex: 0 0 auto;
+  min-width: 84px;
+  max-width: 50%;
+  overflow-wrap: anywhere;
   font-family: var(--japanese);
-  font-size: 26px;
+  font-size: 22px;
   font-weight: 800;
 }
-.word small {
-  display: inline;
+.word b {
+  flex: 0 1 auto;
+}
+.short {
+  flex: 1 1 90px;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  font-weight: 500;
+  color: var(--soft);
 }
 .yomi {
   font-size: 17px;
@@ -549,9 +660,6 @@ ol.words>li {
   margin-left: auto;
   padding: 6px 14px;
 }
-.row>.listen {
-  margin: 0;
-}
 .kanji {
   color: var(--kanji);
 }
@@ -562,6 +670,7 @@ ol.words>li {
   color: var(--kata);
 }
 .legend {
+  margin-top: 12px;
   display: flex;
   gap: 4px 16px;
   flex-wrap: wrap;
@@ -684,22 +793,24 @@ textarea {
   flex-wrap: wrap;
   margin: 8px 0;
 }
-body.open #page {
-  margin-bottom: 62vh;
-}
+/* På bred skärm ligger panelen bredvid sidan och visar alltid orden */
 @media(min-width:900px) {
-  #sheet {
-    inset: 0 0 0 auto;
+  #sheet,
+  #sheet.tall {
+    inset: 0 0 var(--tools) auto;
     width: 430px;
     max-height: none;
     border-top: 0;
     border-left: 3px solid var(--ink);
   }
+  #sheet:not(.tall) .rest {
+    display: block;
+  }
+  #grip {
+    visibility: hidden;
+  }
   #read {
     margin-right: 430px;
-  }
-  body.open #page {
-    margin-bottom: 0;
   }
 }
 #note {
@@ -713,12 +824,8 @@ progress {
   height: 14px;
   accent-color: var(--hit);
 }
-#reread {
-  display: block;
-  margin: 14px auto 6px;
-}
 #time {
-  padding: 10px 12px;
+  margin-top: 14px;
 }
 .src {
   margin-top: 18px;
@@ -726,19 +833,8 @@ progress {
 a {
   color: inherit;
 }
-#pdf {
-  max-width: 900px;
-  margin: auto;
-  padding: 10px 16px 0;
+#goto {
   text-align: center;
-}
-#pdf .row {
-  display: grid;
-  grid-template-columns: 1fr 1.2fr 1fr;
-}
-#pdf button {
-  min-height: 54px;
-  padding: 0 6px;
 }
 input[type=range] {
   width: 100%;
