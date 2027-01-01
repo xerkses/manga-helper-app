@@ -308,6 +308,38 @@ dialog button {
   min-height: 52px;
   margin-top: 10px;
 }
+#big {
+  text-align: center;
+}
+#big p {
+  margin: 4px 0;
+  font-size: 19px;
+}
+.squares {
+  display: flex;
+  justify-content: center;
+  margin-bottom: 12px;
+  font-family: var(--japanese);
+  font-weight: 400;
+}
+/* Ett rutnät som i ett skrivhäfte. Två tecken, som きゃ, delar på bredden. */
+.squares span {
+  flex: 0 1 300px;
+  container-type: inline-size;
+  aspect-ratio: 1;
+  border: 1px solid var(--line);
+  background:
+    linear-gradient(var(--line),var(--line)) center/1px 100% no-repeat,
+    linear-gradient(var(--line),var(--line)) center/100% 1px no-repeat;
+}
+.squares i {
+  display: grid;
+  height: 100%;
+  place-items: center;
+  font-size: 82cqw;
+  font-style: normal;
+  line-height: 1;
+}
 
 /* ---- Läsaren ---- */
 #bar {
@@ -510,6 +542,15 @@ ol.words>li {
   text-align: center;
   min-width: 52px;
   line-height: 1.3;
+}
+.signs button {
+  all: unset;
+  display: block;
+  width: 100%;
+  cursor: pointer;
+}
+.signs button:focus-visible {
+  outline: 3px solid var(--kanji);
 }
 .signs b,.signs span,.signs small {
   display: block!important;

@@ -3,25 +3,32 @@ import { el, japanese } from "./dom.js";
 import { latin, script, sounds } from "./kana.js";
 import { splitReading } from "./kanjilasning.js";
 import { listenButton } from "./rost.js";
+import { showBig } from "./stortecken.js";
 
 const SCRIPTS = { kanji: "Kanji", hiragana: "Hiragana", katakana: "Katakana" };
 
-// Färgar kanji, hiragana och katakana var för sig. Tecken av samma sort hålls ihop.
-function colored(text) {
-  const runs = [];
-  for (const c of text) {
-    const type = script(c), last = runs.at(-1);
-    if (last?.type === type) last.text += c; else runs.push({ type, text: c });
-  }
-  return runs.map(run => el("span", { className: run.type, textContent: run.text }));
+// Färgar varje tecken efter sort. Tryck på ett tecken visar det stort.
+function colored(text, word, kanji) {
+  return [...text].map(c => {
+    const type = script(c);
+    if (!type) return c;
+    const about = kanji[c] ? shortMeaning(c, kanji) : soundIn(word, c) ?? latin(c);
+    return el("span", { className: type, textContent: c, onclick: () => showBig(c, [about, SCRIPTS[type]]) });
+  });
 }
+// は, へ och を låter annorlunda som partikel. Ger null för alla andra tecken.
+function soundIn(word, c) {
+  if (c === "は" && word.hasWa) return "wa";
+  return word.kind === "partikel" && word.text === c ? latin(word.reading) : null;
+}
+const shortMeaning = (c, kanji) => kanji[c]?.meaning.split("; ").slice(0, 2).join(", ");
 
 // Hela repliken, med läsningen ovanför kanji och en rad per spalt i boken
-export function sentence(words) {
-  return words.flatMap(word => word.newLine ? [el("br"), ...withReading(word)] : withReading(word));
+export function sentence(words, kanji) {
+  return words.flatMap(word => word.newLine ? [el("br"), ...withReading(word, kanji)] : withReading(word, kanji));
 }
-const withReading = word => word.ruby.flatMap(([text, reading]) =>
-  reading ? [el("ruby", {}, ...colored(text), el("rt", { textContent: reading }))] : colored(text));
+const withReading = (word, kanji) => word.ruby.flatMap(([text, reading]) =>
+  reading ? [el("ruby", {}, ...colored(text, word, kanji), el("rt", { textContent: reading }))] : colored(text, word, kanji));
 export function legend() {
   return el("p", { className: "legend" }, ...Object.entries(SCRIPTS).map(([type, name]) => el("span", { className: type, textContent: name })));
 }
@@ -32,7 +39,7 @@ export function wordList(words, kanji) {
 
 function wordCard(word, kanji) {
   const card = el("li", {},
-    el("p", { className: "word" }, el("span", { lang: "ja" }, ...colored(word.text)), " ", el("small", { textContent: word.kind })),
+    el("p", { className: "word" }, el("span", { lang: "ja" }, ...colored(word.text, word, kanji)), " ", el("small", { textContent: word.kind })),
     el("p", { className: "yomi" }, japanese(word.reading), " ", el("b", { textContent: latin(word.reading) }),
       listenButton(word.reading, `Lyssna på ${word.text}`)),
     ...signs(word, kanji));
@@ -57,22 +64,19 @@ function signs(word, kanji) {
   return [el("ul", { className: "signs" }, ...tiles), ...together.map(text => el("p", { className: "from", textContent: text }))];
 }
 function meaningOf(c, before, kanji) {
-  if (c === "々") return el("span", { className: "means", textContent: `upprepar ${before}` });
-  const meanings = kanji[c]?.meaning.split("; ").slice(0, 2).join(", ");
-  return meanings && el("span", { className: "means", lang: "en", textContent: meanings });
+  return c === "々" ? { text: `upprepar ${before}`, lang: "sv" } : { text: shortMeaning(c, kanji), lang: "en" };
 }
 function kanaSigns(text, word) {
-  const isParticle = word.kind === "partikel" && word.text.length === 1;   // へ läses e och を läses o som partikel
-  const sound = s => isParticle ? latin(word.reading) : word.hasWa && s.text === "は" ? "wa" : s.sound;
-  return sounds(text).filter(s => script(s.text[0])).map(s => sign(s.text, sound(s), s.note));
+  return sounds(text).filter(s => script(s.text[0])).map(s => sign(s.text, soundIn(word, s.text) ?? s.sound, s.note));
 }
 function sign(text, sound, note, meaning) {
-  const type = script(text[0]);
-  return el("li", {},
+  const type = script(text[0]), kind = note ? `${SCRIPTS[type]}, ${note}` : SCRIPTS[type];
+  const tile = el("button", { onclick: () => showBig(text, [sound, kind, meaning?.text]) },
     el("b", { lang: "ja", className: type, textContent: text }),
     el("span", { textContent: sound || "–" }),
-    el("small", { textContent: note ? `${SCRIPTS[type]}, ${note}` : SCRIPTS[type] }),
-    meaning || "");
+    el("small", { textContent: kind }));
+  if (meaning?.text) tile.append(el("span", { className: "means", lang: meaning.lang, textContent: meaning.text }));
+  return el("li", {}, tile);
 }
 
 function meanings(word) {

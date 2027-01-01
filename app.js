@@ -481,7 +481,7 @@ function navigation() {
 }
 function original(b) {
   const out = [
-    el("p", { lang: "ja", className: "jp" }, ...(b.words ? sentence(b.words) : [b.text])),
+    el("p", { lang: "ja", className: "jp" }, ...(b.words ? sentence(b.words, kanji) : [b.text])),
     row(listenButton(b.text, "Lyssna på hela repliken")),
     legend(),
   ];
