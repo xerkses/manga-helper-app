@@ -148,6 +148,8 @@ export const IMPERATIVE = "Uppmaning: ”gör det!”. Rakt på sak och ofta hå
 
 export const ABLE = "”Kan …”: att man kan göra det.";
 
+export const describing = (noun: string) => `Står direkt före ${noun} och beskriver det oftast: ”${noun} som …”.`;
+
 export const SLANG_NOTE = "Grovt talspråk: ljuden på slutet har dragits ihop.";
 
 // Småord som är vanliga och svåra att förstå av en ordlista: [ordklass, förklaring]

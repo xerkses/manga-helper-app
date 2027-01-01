@@ -1,6 +1,6 @@
 // Delar upp en replik i ord och förklarar varje ord. Kuromoji delar upp texten i små bitar (tokens);
 // här sätts böjningar ihop med sitt verb till grupper, och varje grupp blir ett förklarat ord.
-import { ABLE, ENDINGS, FORMS, IMPERATIVE, KINDS, PARTICLES, SLANG_NOTE, SMALL } from "./grammatik.ts";
+import { ABLE, describing, ENDINGS, FORMS, IMPERATIVE, KINDS, PARTICLES, SLANG_NOTE, SMALL } from "./grammatik.ts";
 import { hasKanji, hiragana, isJapanese, ruby } from "./kana.ts";
 import { dictionaryForms, isOld, lookUp, type Dictionary, type Entry } from "./ordbok.ts";
 import { isWord } from "./arord.ts";
@@ -113,8 +113,17 @@ export function explain(groups: AppToken[][], found: Dictionary) {
     if (!isJapanese(group[0].surface_form) || group[0].pos === "記号") { words.push({ ruby: [[textOf(group), ""]] }); i++; }
     else if (size) { words.push(explainCompound(groups.slice(i, i + size).flat(), found)); i += size; }
     else { words.push(explainGroup(group, words.at(-1), found)); i++; }
+    const [before, word] = words.slice(-2);
+    if (word && isWord(before) && isWord(word) && describes(groups[groups.indexOf(group) - 1], group[0])) before.endings.push([before.text, describing(word.text), ""]);
   }
   return words;
+}
+
+// Ett verb direkt före ett substantiv beskriver det: 歩くひと är en människa som går.
+// Före pronomen och tidsord börjar det oftare en ny mening, för i manga saknas skiljetecken.
+function describes(verb: Token[], { pos, pos_detail_1 }: Token) {
+  const isPlain = verb[0].pos === "動詞" && verb.at(-1)!.conjugated_form === "基本形" && verb.at(-1)!.basic_form !== "ます";
+  return isPlain && pos === "名詞" && ["一般", "固有名詞", "サ変接続"].includes(pos_detail_1);
 }
 
 // は låter wa som partikel, också inne i uttryck som 実は och こんにちは
