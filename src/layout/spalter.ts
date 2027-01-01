@@ -27,7 +27,7 @@ export function columnLengths({ gray, w, h }: GrayImage): number[] {
 const size = (run: Run) => run.to - run.from;
 
 // Sammanhängande sträckor där testet stämmer
-function runs(n: number, test: (i: number) => boolean) {
+export function runs(n: number, test: (i: number) => boolean) {
   const out: Run[] = [];
   for (let i = 0; i < n; i++) {
     if (!test(i)) continue;

@@ -1,24 +1,69 @@
-// Delar en lång replik mellan två spalter. Läsmodellen krymper allt till en liten kvadrat,
-// så med många spalter på en gång blir tecknen för små för att läsas.
-import type { GrayImage } from "../types/types.ts";
+// Delar lång text i mindre bitar. Läsmodellen krymper allt till en liten kvadrat,
+// så med mycket text på en gång blir tecknen för små för att läsas.
+import { runs } from "./spalter.ts";
+import type { Box, GrayImage } from "../types/types.ts";
 
-export interface Columns { ink: number[]; width: number }   // hur mycket text det är på varje lodrät linje, och hur bred en spalt är
+// Hur en text kan delas i sidled. from och to är vänster och höger kant på sträckan.
+export interface Cuts {
+  middleGap(from: number, to: number): number | undefined;   // tomrummet närmast mitten, undefined om sträckan är för kort för att delas
+  isTooMuch(from: number, to: number): boolean;              // så mycket text att modellen kan hoppa över något
+  rightFirst: boolean;                                       // läsordningen mellan delarna
+}
+export const isHorizontal = ({ w, h }: { w: number; h: number }) => w > h * 1.5;
 
+// ---- Lodrät text: delas mellan två spalter ----
 // Ger undefined om bubblan inte har jämna spalter
-export function findColumns(image: GrayImage): Columns | undefined {
-  if (image.w > image.h * 1.5) return undefined;   // vågrät text
-  const ink = inkPerColumn(image), width = columnWidth(ink, image.w, image.h);
-  return width ? { ink: smooth(ink, image.w / 300), width } : undefined;
+export function columnCuts(image: GrayImage): Cuts | undefined {
+  const rawInk = inkPerColumn(image), width = columnWidth(rawInk, image.w, image.h);
+  if (!width) return undefined;
+  const ink = smooth(rawInk, image.w / 300), count = (from: number, to: number) => Math.round((to - from) / width);
+  return {
+    rightFirst: true,
+    isTooMuch: (from, to) => count(from, to) > 4,
+    middleGap(from, to) {
+      const columns = count(from, to);
+      if (columns < 2) return undefined;
+      const middle = to - (to - from) * Math.ceil(columns / 2) / columns;   // udda antal: den extra spalten hamnar till höger
+      return emptiest(ink, middle - width * .6, middle + width * .6);
+    },
+  };
 }
 
-export const countColumns = (columns: Columns, from: number, to: number) => Math.round((to - from) / columns.width);
-
-// Ger var sträckan ska delas: i tomrummet närmast mitten. undefined om den bara är en spalt.
-export function middleGap(columns: Columns, from: number, to: number): number | undefined {
-  const { ink, width } = columns, count = countColumns(columns, from, to);
-  if (count < 2) return undefined;
-  const middle = to - (to - from) * Math.ceil(count / 2) / count;   // udda antal: den extra spalten hamnar till höger
-  return emptiest(ink, middle - width * .6, middle + width * .6);
+// ---- Vågrät text: delas i rader, och en lång rad mellan två tecken ----
+export function findRows({ gray, w, h }: GrayImage): Box[] {
+  const ink = darkerThanAround({ gray, w, h });
+  const share = (n: number, isInk: (i: number) => boolean) => { let sum = 0; for (let i = 0; i < n; i++) if (isInk(i)) sum++; return sum / n; };
+  const rows = runs(h, y => share(w, x => ink[y * w + x]) > .01), tallest = Math.max(...rows.map(r => r.to - r.from));
+  return rows.filter(r => r.to - r.from > tallest * .5).map(({ from, to }) => {   // lägre rader är furigana
+    const y = Math.max(0, from - 3), height = Math.min(h, to + 3) - y;
+    const filled = runs(w, x => share(height, i => ink[(y + i) * w + x]) > .05);
+    const x = Math.max(0, (filled[0]?.from ?? 0) - 4);
+    return { x, y, w: Math.min(w, (filled.at(-1)?.to ?? w) + 4) - x, h: height };
+  });
+}
+export function rowCuts(row: GrayImage): Cuts {
+  const ink = darkerThanAround(row), { w, h } = row;
+  const perColumn = Array.from({ length: w }, (_, x) => { let sum = 0; for (let y = 0; y < h; y++) if (ink[y * w + x]) sum++; return sum; });
+  return {
+    rightFirst: false,
+    isTooMuch: () => false,
+    middleGap: (from, to) => to - from < h * 5 ? undefined : emptiest(perColumn, (from + to) / 2 - h * .7, (from + to) / 2 + h * .7),
+  };
+}
+// Jämför varje punkt med medelvärdet runt den, för på ett foto är pappret olika ljust på olika ställen
+function darkerThanAround({ gray, w, h }: GrayImage) {
+  const near = 20, sums = new Float64Array((w + 1) * (h + 1));   // sums[y, x] är summan av allt ovanför och till vänster
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const i = (y + 1) * (w + 1) + x + 1;
+    sums[i] = gray[y * w + x] + sums[i - 1] + sums[i - w - 1] - sums[i - w - 2];
+  }
+  return Array.from(gray, (light, i) => {
+    const x = i % w, y = Math.floor(i / w);
+    const left = Math.max(0, x - near), right = Math.min(w, x + near), top = Math.max(0, y - near), bottom = Math.min(h, y + near);
+    const at = (x: number, y: number) => sums[y * (w + 1) + x];
+    const sum = at(right, bottom) - at(left, bottom) - at(right, top) + at(left, top);
+    return light < .75 * sum / ((right - left) * (bottom - top));
+  });
 }
 
 // Hur stor del av varje lodrät linje som är text. Text är mörka punkter tätt intill ljusa,

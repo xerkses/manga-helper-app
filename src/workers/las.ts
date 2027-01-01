@@ -2,10 +2,10 @@
 import * as ort from "../vendor/ort.wasm.min.mjs";
 import { setCores } from "../services/karnor.ts";
 import { OCR_FILES, stored } from "../services/modeller.ts";
-import { type Columns, countColumns, findColumns, middleGap } from "../layout/delar.ts";
+import { type Cuts, columnCuts, findRows, isHorizontal, rowCuts } from "../layout/delar.ts";
 import { isJapanese, isMostlyLatin } from "../language/kana.ts";
 import { overlap, readingOrder, surroundsOthers } from "../layout/ordning.ts";
-import type { Box, ReadBubble, ReadJob, ReadResult } from "../types/types.ts";
+import type { Box, GrayImage, ReadBubble, ReadJob, ReadResult } from "../types/types.ts";
 import { appUrl } from "../utils/adress.ts";
 import { errorText } from "../utils/fel.ts";
 
@@ -76,25 +76,39 @@ async function readBubble(bitmap: ImageBitmap, b: Box, m: Reader, margin: number
   const box = { x, y, w, h }, whole = await readText(bitmap, box, m);
   if (whole.sureness > SURE || isMostlyLatin(whole.text)) return whole;
 
-  const px = pixels(bitmap, x, y, w, h, w, h), gray = Uint8Array.from({ length: w * h }, (_, i) => brightness(px, i));
-  const columns = findColumns({ gray, w, h });
-  return columns ? readHalves(bitmap, box, 0, w, columns, whole, m) : whole;
+  const image = grayPart(bitmap, box);
+  if (!isHorizontal(box)) return readHalves(bitmap, box, 0, w, columnCuts(image), whole, m);
+  const rows: Reading[] = [];
+  for (const part of findRows(image)) {
+    const row = { ...part, x: x + part.x, y: y + part.y };
+    rows.push(await readHalves(bitmap, row, 0, row.w, rowCuts(grayPart(bitmap, row)), await readText(bitmap, row, m), m));
+  }
+  return surest(whole, join(rows));
+}
+function grayPart(bitmap: ImageBitmap, { x, y, w, h }: Box): GrayImage {
+  const px = pixels(bitmap, x, y, w, h, w, h);
+  return { gray: Uint8Array.from({ length: w * h }, (_, i) => brightness(px, i)), w, h };
 }
 
-// Är modellen osäker läses höger och vänster halva för sig, och de delas vidare på samma sätt. Det säkraste behålls.
-async function readHalves(bitmap: ImageBitmap, box: Box, from: number, to: number, columns: Columns, whole: Reading, m: Reader): Promise<Reading> {
-  const gap = middleGap(columns, from, to);
-  const isSure = whole.sureness > SURE && countColumns(columns, from, to) <= 4;   // vid fler spalter kan modellen hoppa över några
-  if (isSure || !gap) return whole;
+// Är modellen osäker läses halvorna för sig, och de delas vidare på samma sätt. Det säkraste behålls.
+async function readHalves(bitmap: ImageBitmap, box: Box, from: number, to: number, cuts: Cuts | undefined, whole: Reading, m: Reader): Promise<Reading> {
+  const gap = cuts?.middleGap(from, to);
+  if (!cuts || !gap || whole.sureness > SURE && !cuts.isTooMuch(from, to)) return whole;
   const read = async (from: number, to: number) => {
     const left = Math.max(0, from - 2), right = Math.min(box.w, to + 2);
-    return readHalves(bitmap, box, from, to, columns, await readText(bitmap, { ...box, x: box.x + left, w: right - left }, m), m);
+    return readHalves(bitmap, box, from, to, cuts, await readText(bitmap, { ...box, x: box.x + left, w: right - left }, m), m);
   };
-  const right = await read(gap, to), left = await read(from, gap);
-  const length = right.length + left.length, sureness = (right.sureness * right.length + left.sureness * left.length) / (length || 1);
-  return sureness > whole.sureness ? { text: right.text + left.text, sureness, length } : whole;
+  const left = await read(from, gap), right = await read(gap, to);
+  return surest(whole, join(cuts.rightFirst ? [right, left] : [left, right]));
+}
+const surest = (a: Reading, b: Reading) => b.sureness > a.sureness ? b : a;
+function join(parts: Reading[]): Reading {
+  const length = parts.reduce((sum, part) => sum + part.length, 0);
+  const sureness = parts.reduce((sum, part) => sum + part.sureness * part.length, 0) / (length || 1);
+  return { text: parts.map(part => part.text).join(""), sureness, length };
 }
 
+const GUESS = .5;   // under det har texten varit ren gissning
 const SURE = .9;   // rätt lästa bubblor ligger oftast på .95 och uppåt
 interface Reading { text: string; sureness: number; length: number }   // sureness är medelvärdet för tecknen, 0 till 1
 async function readText(bitmap: ImageBitmap, { x, y, w, h }: Box, m: Reader): Promise<Reading> {
@@ -143,16 +157,16 @@ onmessage = async ({ data: { bitmap, attempt, cores } }: MessageEvent<ReadJob>) 
     const m = await loadReader();
     // Ur engelsk text gissar modellen fram latinska bokstäver och ibland japanska ord, men den är osäker på dem.
     // Därför hålls bubblorna kvar här tills det är troligt att sidan är på japanska.
-    let held: { bubble: ReadBubble; isSure: boolean }[] = [], sure = 0, latin = 0;
+    let held: { bubble: ReadBubble; isSure: boolean }[] = [], sure = 0, latin = 0;   // hur många tecken av varje
     const send = () => { for (const { bubble } of held) postMessage({ bubble }); held = []; };
     for (const [i, b] of boxes.entries()) {
       postMessage({ step: `Läser bubbla ${i + 1} av ${boxes.length} …` });
       const { text, sureness } = await readBubble(bitmap, b, m, margin);
       const box = { x: b.x / bitmap.width, y: b.y / bitmap.height, w: b.w / bitmap.width, h: b.h / bitmap.height };   // andelar av bilden
       const isSure = isJapanese(text) && sureness > SURE;
-      if (isSure) sure++;
-      if (!isSure && isMostlyLatin(text)) latin++;
-      else if (isJapanese(text)) held.push({ bubble: { text, box }, isSure });
+      if (isSure) sure += text.length;
+      if (!isSure && isMostlyLatin(text)) latin += text.length;
+      else if (isJapanese(text) && sureness > GUESS) held.push({ bubble: { text, box }, isSure });
       if (sure > latin) send();
     }
     const notJapanese = latin > sure;

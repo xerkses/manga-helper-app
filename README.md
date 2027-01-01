@@ -96,7 +96,7 @@ Det finns bara en webbadress, och den visar den av grenarna som pushades senast.
 | `pauser.ts` | sätter ut pauser i repliken innan den översätts |
 | **`src/layout/`** | **hur sidan är uppbyggd** |
 | `ordning.ts` | läsordningen: letar mellanrum mellan serierutorna, även på sneda foton |
-| `delar.ts` | delar en lång replik mellan två spalter, så att tecknen blir stora nog att läsa |
+| `delar.ts` | delar lång text mellan två spalter eller i rader, så att tecknen blir stora nog att läsa |
 | `spalter.ts` | hittar spalterna i bilden och märker orden som börjar en ny rad |
 | **`src/utils/`** | **små hjälpfunktioner** |
 | `adress.ts` | hela adressen till en fil i appen |
