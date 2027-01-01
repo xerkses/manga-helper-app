@@ -15,7 +15,7 @@ Görs en gång, under **Settings** i repot. Det går i webbläsaren men troligen
 | **Pages** → Build and deployment → Source | **GitHub Actions** | appen måste byggas innan den kan visas. Väljs en gren här i stället slutar webbadressen att fungera |
 | **Environments** → github-pages → Deployment branches and tags | `main`, och varje gren som ska provas på telefonen | GitHub stoppar publicering från andra grenar |
 
-Publiceringen styrs av filen `publicera.yml`, som ligger i mappen `.github/workflows/`. GitHub letar alltid efter sådana filer just där. Grenen måste också stå i listan nära toppen av filen, till exempel `branches: [main, typescript]`.
+Publiceringen styrs av filen `publicera.yml`, som ligger i mappen `.github/workflows/`. GitHub letar alltid efter sådana filer just där. Grenen måste också stå i listan nära toppen av filen, till exempel `branches: [main, min-gren]`.
 
 Det finns bara en webbadress, och den visar den av grenarna som pushades senast. Inga nycklar eller hemligheter behövs.
 
@@ -35,6 +35,8 @@ Det finns bara en webbadress, och den visar den av grenarna som pushades senast.
 | **Egen kod för läsordningen** | hittar serierutorna även på sneda foton, utan ännu en modell att ladda ned |
 | **LFM2-350M-ENJP-MT**, krympt till 4 bitar, översätter | liten nog för mobilen och går direkt från japanska till engelska. Kvaliteten är ungefärlig |
 | **Vanlig processor i stället för grafikprocessor** | långsammare men tar mindre minne. En tidigare version med grafikprocessor stängdes av på iPhone, troligen för att minnet tog slut |
+| **Hastigheten väljs av användaren** | en webbapp får inte veta vilken telefon den körs på. Lugn (en kärna) gäller från början, och appen byter aldrig läge själv |
+| **Flera av processorns kärnor** i de snabbare lägena | går snabbare med samma modeller. Webbläsaren kräver särskilda svarshuvuden, som GitHub Pages inte kan skicka, så `sw.ts` lägger till dem. Det börjar gälla andra gången appen öppnas |
 | **PDF.js** öppnar PDF:er | Mozillas öppna bibliotek, fungerar utan nät. PDF är för krångligt att tolka med egen kod |
 | **Nästa och förra sidan ritas i förväg** | det går att bläddra utan väntan. De släpps innan texten läses, för då behövs minnet |
 | **IndexedDB** för bokhyllan | webbläsarens egen databas, klarar stora filer utan att läsa in dem i minnet. En webbapp på iPhone kan inte öppna originalet igen själv, så PDF:en sparas som kopia. Läst text och översättningar sparas med boken, så att sidan inte behöver läsas igen |
@@ -55,9 +57,10 @@ Det finns bara en webbadress, och den visar den av grenarna som pushades senast.
 |---|---|
 | **`src/`** | |
 | `app.ts` | styr skärmen: nedladdning, bokhyllan, sidan med bubblor, panelen och rättning av text |
-| `sw.ts` | sparar appens filer så att den startar utan nät |
+| `sw.ts` | sparar appens filer så att den startar utan nät, och lägger till svarshuvudena som flera kärnor kräver |
 | **`src/components/`** | **det som syns på skärmen** |
 | `blad.ts` | visar sidan och låter sidorna bredvid glida in |
+| `fart.ts` | val av hastighet under Inställningar |
 | `fraga.ts` | en fråga med knappar, till exempel innan en bok tas bort |
 | `hylla.ts` | visar bokhyllan på startsidan |
 | `ordkort.ts` | bygger det som visas om varje ord: färger, teckenrutor, betydelser, kanji |
@@ -69,6 +72,7 @@ Det finns bara en webbadress, och den visar den av grenarna som pushades senast.
 | `arbetare.ts` | startar och stoppar arbetarna, en i taget, och minns vilket steg som pågick om appen kraschar |
 | `bocker.ts` | sparar, hämtar och tar bort böcker och deras lästa text |
 | `forbered.ts` | ritar nästa och förra sidan i bakgrunden |
+| `karnor.ts` | de tre hastigheterna, och hur många av processorns kärnor modellerna får använda |
 | `modeller.ts` | modellernas adresser, storlekar och lagring |
 | `sida.ts` | gör en bild av ett foto eller av en sida i en PDF |
 | **`src/workers/`** | **tunga steg, som körs vid sidan av skärmen** |

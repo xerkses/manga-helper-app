@@ -17,7 +17,7 @@ Webbapp för mobilen som hjälper en nybörjare att läsa japansk manga: fota en
 - Användaren ska kunna rätta texten om den lästs fel.
 - **Checka in och pusha bara när användaren ber om det.** Allt på `main` publiceras på webben inom några minuter.
 - **Större ändringar görs på en egen gren**, till exempel nya funktioner eller ett nytt utseende. Små rättningar görs direkt på `main`. Grenen läggs ihop med `main` först när användaren har provat och säger till. Den senast pushade grenen syns på webben.
-- **Håll listan `branches: [main, typescript]` i `.github/workflows/publicera.yml` aktuell.** Lägg till en ny gren när den skapas, och ta bort den ur listan när grenen tas bort. `main` ska alltid stå kvar. Påminn användaren om att göra samma ändring under Settings → Environments → github-pages på GitHub, för det går inte att göra härifrån.
+- **Håll listan `branches: [main, flera-karnor]` i `.github/workflows/publicera.yml` aktuell.** Lägg till en ny gren när den skapas, och ta bort den ur listan när grenen tas bort. `main` ska alltid stå kvar. Påminn användaren om att göra samma ändring under Settings → Environments → github-pages på GitHub, för det går inte att göra härifrån.
 - **Incheckningar görs i ägarens namn:** `xerkses <5887502+xerkses@users.noreply.github.com>`, både som författare och incheckare. Skriv inga rader om AI-verktyg i meddelandet, som `Co-Authored-By` eller länkar till sessioner. Använd aldrig ägarens riktiga e-postadress, för repot är öppet för alla.
 - Repot är öppet. Lägg aldrig in användarens foton eller mangasidor, inte heller som testdata.
 - Commit-meddelanden på svenska.
@@ -63,11 +63,13 @@ Vad varje fil gör, teknikvalen, licenserna och hur modellerna är ändrade stå
 - **Adresser till filer i appen görs med `appUrl()`** (`src/utils/adress.ts`), för arbetarna ligger i en egen mapp.
 - Adresserna till `models/` och `vendor/` på webben får inte ändras, för då måste användaren ladda ned modellerna igen.
 - **Minnet är trångt på iPhone.** Appen har kraschat av det. Bara en tung arbetare i taget: avsluta den förra innan nästa startas. Allt sådant går genom `arbetare.ts`.
+- **Hastigheten väljer användaren** under Inställningar. Lugn gäller från början, och appen byter aldrig läge själv. Går något fel i ett snabbare läge föreslår den bara Lugn.
+- **Flera kärnor** bestäms i `karnor.ts` och kräver svarshuvudena från `sw.ts`. De gör också att filer från andra webbplatser bara kan hämtas med CORS.
 - **Vid varje ändring av en fil som ingår i appen: höj versionen på två ställen, i `CACHE` i `src/sw.ts` och längst ned i `public/index.html`.** Annars får installerade appar inte ändringen. De ska vara lika. Formatet är 0.0.0: höj den mittersta siffran för nya funktioner (och nollställ den sista), den sista för rättningar. Användaren ser numret på startsidan och ska få veta det när något läggs upp. Nya filer ska in i `FILES` i `src/sw.ts`, annars startar appen inte utan nät.
 - **Ändras innehållet i en fil i `public/models/` eller `public/vendor/` ska den få ett nytt namn.** `sw.ts` återanvänder dem från förra versionen.
 - Modellernas storlekar i `modeller.ts` måste stämma på byten, annars avbryts nedladdningen. Adresserna till Hugging Face pekar på en fast version.
 - Ändras översättarens eller läsmodellens filer måste användaren ladda ned dem igen. Undvik det, och säg till i förväg.
-- `localStorage` får bara innehålla vilket steg som pågick (`steg`), för att kunna berätta om en krasch, och valt utseende (`skin`). Aldrig innehåll.
+- `localStorage` får bara innehålla vilket steg som pågick (`steg`), för att kunna berätta om en krasch, valt utseende (`skin`) och vald hastighet (`fart`). Aldrig innehåll.
 - Böckerna ligger i IndexedDB, `mangahjalpen`. Ändras hur de sparas måste gamla böcker följa med. Ändras orden, ordlistan eller hur de sparas: höj `WORDS_VERSION` i `app.ts`, så görs sparade ord och översättningar om. Bubblorna och användarens rättningar behålls.
 - Det som skiljer utseendena åt hör hemma i `skin-*.css`, inte i JavaScript. Nytt i gränssnittet ska kontrolleras i alla tre.
 - Uppläsning får bara använda röster med `localService`, eller Apples egna.

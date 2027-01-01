@@ -1,5 +1,6 @@
 // Arbetare 1: hittar bubblorna och läser texten. Avslutas efter varje sida så att minnet blir fritt.
 import * as ort from "../vendor/ort.wasm.min.mjs";
+import { setCores } from "../services/karnor.ts";
 import { OCR_FILES, stored } from "../services/modeller.ts";
 import { overlap, readingOrder } from "../layout/ordning.ts";
 import type { Box, ReadBubble, ReadJob, ReadResult } from "../types/types.ts";
@@ -7,7 +8,6 @@ import { appUrl } from "../utils/adress.ts";
 import { errorText } from "../utils/fel.ts";
 
 ort.env.wasm.wasmPaths = appUrl("vendor/");
-ort.env.wasm.numThreads = 1;   // flera trådar kräver särskilda serverhuvuden
 
 // Långsammare men snålare: håll inte kvar arbetsminne och gör inga extra kopior av vikterna
 const OPTIONS = { executionProviders: ["wasm"], enableCpuMemArena: false, enableMemPattern: false, extra: { session: { disable_prepacking: "1" } } };
@@ -88,8 +88,9 @@ async function readText(bitmap: ImageBitmap, b: Box, m: Reader, margin: number) 
   return ids.slice(1).map(i => m.chars[i] ?? "").filter(c => !/^\[.+\]$/.test(c)).join("").replace(/##/g, "");
 }
 
-onmessage = async ({ data: { bitmap, attempt } }: MessageEvent<ReadJob>) => {
+onmessage = async ({ data: { bitmap, attempt, cores } }: MessageEvent<ReadJob>) => {
   const { margin, least } = ATTEMPTS[attempt % ATTEMPTS.length];
+  setCores(ort.env.wasm, cores);
   try {
     postMessage({ step: "Laddar modellerna …" });
     const finder = await session(await fetch(appUrl("models/bubblor.onnx")));

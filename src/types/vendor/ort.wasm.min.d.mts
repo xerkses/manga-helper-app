@@ -1,5 +1,5 @@
 // De delar av ONNX Runtime Web som appen använder
-export const env: { wasm: { wasmPaths: string; numThreads: number } };
+export const env: { wasm: { wasmPaths: string; numThreads: number; initTimeout: number } };
 export class Tensor<Data = Float32Array> {
   constructor(type: "float32", data: Float32Array, dims: number[]);
   constructor(type: "int64", data: BigInt64Array, dims: number[]);

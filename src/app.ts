@@ -4,12 +4,14 @@ import { bookFile, listBooks, removeAllBooks, removeBook, saveBook, savedText, s
 import { $, el, icon, megabytes } from "./utils/dom.ts";
 import { ask } from "./components/fraga.ts";
 import { showLibrary } from "./components/hylla.ts";
+import { calmerHint, coreCount } from "./services/karnor.ts";
 import { download, missingFiles, removeModels, removeOld } from "./services/modeller.ts";
 import { columnLengths } from "./layout/spalter.ts";
 import { looksUntranslated } from "./language/oversattkoll.ts";
 import { legend, sentence, wordList } from "./components/ordkort.ts";
 import { listenButton, stopSpeaking } from "./components/rost.ts";
 import { grayArea, loadPhoto, makeCover } from "./services/sida.ts";
+import { showSpeeds } from "./components/fart.ts";
 import { showSkins } from "./components/skin.ts";
 import { drag, placeBeside, removeBeside, showCanvas, slideBack, slideTo } from "./components/blad.ts";
 import { getPage, keepOnly, prepareAround } from "./services/forbered.ts";
@@ -32,9 +34,10 @@ function note(text: string) { $("note").textContent = text; $("note").hidden = !
 // ---- Start och nedladdning ----
 async function start() {
   showSkins();
+  showSpeeds();
   await refreshLibrary();
   const crashed = takeCrashedStep();
-  if (crashed) note(`Appen stängdes förra gången under steget ”${crashed}”. Troligen tog telefonens minne slut.`);
+  if (crashed) note(`Appen stängdes förra gången under steget ”${crashed}”. Troligen tog telefonens minne slut.` + calmerHint());
   if (!("caches" in self)) return note("Appen måste öppnas via https för att kunna spara modellerna.");
   await navigator.serviceWorker?.register("sw.js").catch(() => note("Appen kunde inte sparas för att fungera utan nät."));
   await removeOld();
@@ -292,24 +295,26 @@ async function readPage() {
   $("err").hidden = true;
   $("status").textContent = "Startar …";
   const began = performance.now(), thisPage = page;
+  let took = "";
   if (!thisPage) return;
   try {
     await freeNeighbours();
     if (page !== thisPage) return;
     const bitmap = await createImageBitmap(thisPage);
     if (page !== thisPage) return bitmap.close();   // sidan togs bort under tiden
-    const job: ReadJob = { bitmap, attempt };
+    const cores = coreCount(), job: ReadJob = { bitmap, attempt, cores };
     const result = await runJob<ReadResult>("las", job, { step: "läsa sidan", transfer: [bitmap], onStep: text => { $("status").textContent = text; } });
+    took = `${secondsSince(began)} med ${cores === 1 ? "1 kärna" : cores + " kärnor"}`;
     bubbles = result.bubbles.map(bubble => ({ ...bubble, state: "new" }));
   } catch (e) {
     if (e instanceof Stopped || page !== thisPage) return;
     console.warn(e);
-    return showError("Läsningen misslyckades. Försök igen.");
+    return showError("Läsningen misslyckades. Försök igen." + calmerHint());
   }
   if (!bubbles.length) return showError("Jag hittade ingen japansk text." + (pdf ? "" : " Prova en rakare och skarpare bild."));
   showBubbles();
   keepText();
-  $("time").textContent = `Sidan lästes på ${secondsSince(began)}.`;
+  $("time").textContent = `Sidan lästes på ${took}.`;
   show(0);
   await lookUpWords(bubbles);
   // Översätt den valda bubblan, men låt telefonen hinna lämna tillbaka minnet först
@@ -515,7 +520,7 @@ function translation(b: Bubble) {
     if (b.unsure) out.push(el("p", { className: "from", textContent: "Översättaren klarade inte hela repliken. Lita hellre på orden nedanför." }));
     return out;
   }
-  if (b.state === "error") return [el("p", { textContent: "Översättningen misslyckades. Försök igen." }), row(button("Försök igen", () => translate(b)))];
+  if (b.state === "error") return [el("p", { textContent: "Översättningen misslyckades. Försök igen." + calmerHint() }), row(button("Försök igen", () => translate(b)))];
   if (b.state !== "loading") return [];
   const status = el("p", { textContent: translatorReady() ? "Översätter …" : "Startar översättaren …" });
   return b.english ? [english(b.english), status] : [status];

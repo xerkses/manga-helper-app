@@ -1,12 +1,12 @@
 // Sparar själva appen på enheten så att den startar utan nät. Modellerna sparas för sig, i modeller.ts.
 const worker = self as unknown as ServiceWorkerGlobalScope;
-const CACHE = "mangahjalpen-app-0.24.0";   // samma versionsnummer som längst ned i public/index.html
+const CACHE = "mangahjalpen-app-0.25.0";   // samma versionsnummer som längst ned i public/index.html
 const FILES = [
   "./", "index.html", "stil.css", "skin-black.css", "skin-bokhylla.css", "skin-veckotidning.css",
   "manifest.webmanifest", "ikon-180.png", "ikon-mork.png",
   "app.js",
-  ...["blad", "fraga", "hylla", "ordkort", "rost", "skin", "stortecken", "svep"].map(name => `components/${name}.js`),
-  ...["arbetare", "bocker", "forbered", "modeller", "sida"].map(name => `services/${name}.js`),
+  ...["blad", "fart", "fraga", "hylla", "ordkort", "rost", "skin", "stortecken", "svep"].map(name => `components/${name}.js`),
+  ...["arbetare", "bocker", "forbered", "karnor", "modeller", "sida"].map(name => `services/${name}.js`),
   ...["las", "ord", "oversatt"].map(name => `workers/${name}.js`),
   ...["arord", "grammatik", "kana", "kanjilasning", "ordanalys", "ordbok", "oversattkoll", "pauser"].map(name => `language/${name}.js`),
   ...["ordning", "spalter"].map(name => `layout/${name}.js`),
@@ -43,5 +43,13 @@ worker.addEventListener("activate", e => e.waitUntil((async () => {
 
 worker.addEventListener("fetch", e => {
   if (e.request.method !== "GET" || new URL(e.request.url).origin !== location.origin) return;
-  e.respondWith(caches.open(CACHE).then(async c => await c.match(e.request, { ignoreSearch: true }) ?? fetch(e.request)));
+  e.respondWith(caches.open(CACHE).then(async c => isolated(await c.match(e.request, { ignoreSearch: true }) ?? await fetch(e.request))));
 });
+// Med de här svarshuvudena får modellerna använda flera kärnor, se services/karnor.ts. GitHub Pages kan inte skicka dem.
+function isolated(res: Response) {
+  if (!res.ok) return res;
+  const headers = new Headers(res.headers);
+  headers.set("Cross-Origin-Opener-Policy", "same-origin");
+  headers.set("Cross-Origin-Embedder-Policy", "require-corp");
+  return new Response(res.body, { status: res.status, headers });
+}

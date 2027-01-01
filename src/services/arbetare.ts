@@ -1,9 +1,9 @@
 // Startar och stoppar de tunga arbetarna. Telefonens minne räcker bara till en i taget.
-import type { TranslateResult } from "../types/types.ts";
+import type { TranslateJob, TranslateResult } from "../types/types.ts";
+import { coreCount } from "./karnor.ts";
 import { appUrl } from "../utils/adress.ts";
 
 const workerUrl = (name: string) => appUrl(`workers/${name}.js`);
-
 
 // Kastas när ett arbete avbryts med flit, till exempel för att sidan tas bort
 export class Stopped extends Error {}
@@ -79,7 +79,7 @@ export function startTranslator() {
     }
     rememberStep(requests.size ? "översätta" : null);
   };
-  worker.postMessage({});
+  worker.postMessage({ cores: coreCount() } satisfies TranslateJob);
   return ready;
 }
 export async function translateText(text: string, onPartial: (text: string) => void) {

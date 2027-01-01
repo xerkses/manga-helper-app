@@ -6,7 +6,7 @@ export const env: {
   useWasmCache: boolean;
   customCache: { match(url: unknown): Promise<Response | undefined>; put(): Promise<void> };
   fetch: () => Promise<Response>;
-  backends: { onnx: { wasm: { wasmPaths: { mjs: string; wasm: string }; numThreads: number } } };
+  backends: { onnx: { wasm: { wasmPaths: { mjs: string; wasm: string }; numThreads: number; initTimeout: number } } };
 };
 export interface ChatMessage { role: string; content: string }
 export interface TextGenerator {
