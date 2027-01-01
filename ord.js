@@ -4,6 +4,7 @@ import { hiragana } from "./kana.js";
 import { explain, groupTokens, splitText, wantedForms } from "./ordanalys.js";
 import { readLine } from "./ordbok.js";
 import { withPauses } from "./pauser.js";
+import { markLines } from "./spalter.js";
 
 const tokenizer = () => new Promise((done, fail) =>
   self.kuromoji.builder({ dicPath: "vendor/kuromoji/" }).build((error, t) => error ? fail(error) : done(t)));
@@ -23,12 +24,14 @@ async function eachLine(url, use) {
   }
 }
 
-onmessage = async ({ data: texts }) => {
+// columns är spalternas längder för varje replik
+onmessage = async ({ data: { texts, columns } }) => {
   try {
     const t = await tokenizer(), tokens = texts.map(text => splitText(text, t)), groups = tokens.map(groupTokens);
     const wanted = wantedForms(groups), found = new Map();
     await eachLine("models/ordbok/ord.tsv.gz", line => readLine(line, wanted, found));
     const words = groups.map(g => explain(g, found));
+    words.forEach((list, i) => markLines(list, columns[i]));
     const chars = new Set(words.flat().flatMap(w => w.kanji ?? [])), kanji = {};
     if (chars.size) await eachLine("models/ordbok/kanji.tsv.gz", line => {
       const [c, meaning, on, kun] = line.split("\t");

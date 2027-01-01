@@ -16,11 +16,12 @@ function colored(text) {
   return runs.map(run => el("span", { className: run.type, textContent: run.text }));
 }
 
-// Hela repliken, med läsningen ovanför kanji
+// Hela repliken, med läsningen ovanför kanji och en rad per spalt i boken
 export function sentence(words) {
-  return words.flatMap(word => word.ruby).flatMap(([text, reading]) =>
-    reading ? [el("ruby", {}, ...colored(text), el("rt", { textContent: reading }))] : colored(text));
+  return words.flatMap(word => word.newLine ? [el("br"), ...withReading(word)] : withReading(word));
 }
+const withReading = word => word.ruby.flatMap(([text, reading]) =>
+  reading ? [el("ruby", {}, ...colored(text), el("rt", { textContent: reading }))] : colored(text));
 export function legend() {
   return el("p", { className: "legend" }, ...Object.entries(SCRIPTS).map(([type, name]) => el("span", { className: type, textContent: name })));
 }
@@ -61,8 +62,9 @@ function meaningOf(c, before, kanji) {
   return meanings && el("span", { className: "means", lang: "en", textContent: meanings });
 }
 function kanaSigns(text, word) {
-  const isParticle = word.kind === "partikel" && word.text.length === 1;   // は läses wa som partikel
-  return sounds(text).filter(s => script(s.text[0])).map(s => sign(s.text, isParticle ? latin(word.reading) : s.sound, s.note));
+  const isParticle = word.kind === "partikel" && word.text.length === 1;   // へ läses e och を läses o som partikel
+  const sound = s => isParticle ? latin(word.reading) : word.hasWa && s.text === "は" ? "wa" : s.sound;
+  return sounds(text).filter(s => script(s.text[0])).map(s => sign(s.text, sound(s), s.note));
 }
 function sign(text, sound, note, meaning) {
   const type = script(text[0]);

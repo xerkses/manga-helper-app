@@ -45,6 +45,7 @@ Regler och arbetssätt för den som ändrar koden står i `AGENTS.md`.
 | `svep.js` | känner av när ett finger drar i sidled |
 | `blad.js` | visar sidan och låter sidorna bredvid glida in |
 | `forbered.js` | ritar nästa och förra sidan i bakgrunden |
+| `spalter.js` | hittar spalterna i bilden och märker orden som börjar en ny rad |
 | `pauser.js` | sätter ut pauser i repliken innan den översätts |
 | `oversattkoll.js` | känner igen en översättning som inte lyckades |
 | `kanjilasning.js` | delar upp ett ords läsning på dess kanji |

@@ -5,10 +5,11 @@ import { $, el, icon, megabytes } from "./dom.js";
 import { ask } from "./fraga.js";
 import { showLibrary } from "./hylla.js";
 import { download, missingFiles, removeModels, removeOld } from "./modeller.js";
+import { columnLengths } from "./spalter.js";
 import { looksUntranslated } from "./oversattkoll.js";
 import { legend, sentence, wordList } from "./ordkort.js";
 import { listenButton, stopSpeaking } from "./rost.js";
-import { loadPhoto, makeCover } from "./sida.js";
+import { grayArea, loadPhoto, makeCover } from "./sida.js";
 import { showSkins } from "./skin.js";
 import { drag, placeBeside, removeBeside, showCanvas, slideBack, slideTo } from "./blad.js";
 import { getPage, keepOnly, prepareAround } from "./forbered.js";
@@ -21,7 +22,7 @@ let bubbles = [];      // { text, box, words, state, english, ... }
 let attempt = 0;       // hur många gånger sidan har lästs om
 let current = -1;      // vald bubbla, -1 om ingen
 let kanji = {};        // förklaringar av sidans kanji
-const WORDS_VERSION = 2;   // höj när orden eller översättningarna blir annorlunda, så görs de sparade om
+const WORDS_VERSION = 3;   // höj när orden eller översättningarna blir annorlunda, så görs de sparade om
 let wordsReady = Promise.resolve();   // klart när orden är uppslagna, så att översättaren kan vänta på minnet
 
 function note(text) { $("note").textContent = text; $("note").hidden = !text; }
@@ -371,7 +372,8 @@ $("reread").onclick = async () => {
 function lookUpWords(list) {
   for (const b of list) { b.words = b.paused = null; b.wordsError = false; b.wordsNode = null; }
   render();
-  return wordsReady = runJob("ord.js", list.map(b => b.text), { step: "slå upp orden" }).then(result => {
+  const job = { texts: list.map(b => b.text), columns: list.map(b => columnLengths(grayArea(page, b.box))) };
+  return wordsReady = runJob("ord.js", job, { step: "slå upp orden" }).then(result => {
     Object.assign(kanji, result.kanji);
     list.forEach((b, i) => { b.words = result.words[i]; b.paused = result.paused[i]; });
     keepText();

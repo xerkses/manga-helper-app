@@ -56,3 +56,13 @@ export async function loadPdfPage(file, number) {
     rememberStep(null);
   }
 }
+
+// En del av sidan i gråskala. box är andelar av sidan.
+export function grayArea(canvas, box) {
+  const w = Math.max(1, Math.round(box.w * canvas.width)), h = Math.max(1, Math.round(box.h * canvas.height));
+  const area = new OffscreenCanvas(w, h).getContext("2d", { willReadFrequently: true });
+  area.drawImage(canvas, -Math.round(box.x * canvas.width), -Math.round(box.y * canvas.height));
+  const { data } = area.getImageData(0, 0, w, h), gray = new Uint8Array(w * h);
+  for (let i = 0; i < gray.length; i++) gray[i] = .299 * data[i * 4] + .587 * data[i * 4 + 1] + .114 * data[i * 4 + 2];
+  return { gray, w, h };
+}

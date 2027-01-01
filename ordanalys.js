@@ -28,7 +28,7 @@ export function splitText(text, tokenizer) {
     if (!part) return [];
     if (SLANG[part]) return [{ ...makeToken(part, SLANG[part], "形容詞", "自立"), slang: true }];
     if (i % 2) return [makeToken(part, part, part === "やつ" ? "名詞" : "感動詞", "一般")];
-    return tokenizer.tokenize(part).flatMap(splitSugiyo);
+    return tokenizer.tokenize(part).flatMap(splitSugiyo).map(useNihon);
   });
 }
 // 甘すぎよ är すぎ + よ, inte en uppmaning
@@ -39,6 +39,9 @@ function splitSugiyo(t) {
     { ...makeToken("よ", "よ", "助詞", "終助詞"), reading: "ヨ" },
   ];
 }
+
+// Kuromoji läser 日本 som にっぽん, men にほん är det vanliga
+const useNihon = t => t.surface_form.includes("日本") ? { ...t, reading: t.reading?.replace("ニッポン", "ニホン") } : t;
 
 // ---- Sätt ihop till ord ----
 const CONNECTING = ["て", "で", "ば", "ても", "でも", "ちゃ", "じゃ", "ながら", "たり", "だり"];
@@ -101,12 +104,17 @@ export function explain(groups, found) {
   return words;
 }
 
+// は låter wa som partikel, också inne i uttryck som 実は och こんにちは
+const endsInWa = t => t.surface_form.endsWith("は") && t.pronunciation?.endsWith("ワ");
+const spoken = t => endsInWa(t) ? t.reading.slice(0, -1) + "ワ" : t.reading ?? t.surface_form;
+
 function emptyWord(tokens, kind) {
   const text = textOf(tokens);
   return {
     text, kind, base: "", baseReading: "", meanings: [], endings: [],
     ruby: tokens.flatMap(t => ruby(t.surface_form, t.reading)),
-    reading: hiragana(tokens.map(t => t.reading ?? t.surface_form).join("")),
+    reading: hiragana(tokens.map(spoken).join("")),
+    hasWa: tokens.some(endsInWa),
     kanji: [...new Set(text)].filter(c => hasKanji(c) && c !== "々"),
   };
 }
