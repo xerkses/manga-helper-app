@@ -12,8 +12,8 @@ export function openSettings(isReading: boolean) {
 export const closeSettings = () => $<HTMLDialogElement>("settings").close();
 $("closesettings").onclick = closeSettings;
 
-let isFirst = false;
-try { isFirst = localStorage.getItem("engelska") === "överst"; } catch {}   // går inte att läsa i privat surfning
+let isFirst = true;   // överst tills användaren väljer något annat
+try { isFirst = localStorage.getItem("engelska") !== "under"; } catch {}   // går inte att läsa i privat surfning
 export const englishFirst = () => isFirst;
 
 export function showEnglishChoice(onChange: () => void) {
