@@ -65,6 +65,7 @@ button,.pick {
 .pick .icon,
 #readpdf .icon,
 #reread .icon,
+#big .icon,
 .edit .icon {
   margin-right: 8px;
 }
@@ -331,6 +332,31 @@ dialog button {
   background:
     linear-gradient(var(--line),var(--line)) center/1px 100% no-repeat,
     linear-gradient(var(--line),var(--line)) center/100% 1px no-repeat;
+}
+.squares svg {
+  display: block;
+}
+.stroke,.faint {
+  fill: none;
+  stroke: var(--ink);
+  stroke-width: 4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.stroke {
+  stroke-dasharray: 1;
+}
+.faint {
+  opacity: .18;
+}
+.squares text {
+  fill: var(--kanji);
+  stroke: var(--paper);   /* en kant som skiljer siffran från linjerna */
+  stroke-width: 2;
+  paint-order: stroke;
+  font: 700 7px sans-serif;
+  text-anchor: middle;
+  dominant-baseline: central;
 }
 .squares i {
   display: grid;

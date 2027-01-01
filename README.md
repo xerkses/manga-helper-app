@@ -26,6 +26,7 @@ Regler och arbetssätt för den som ändrar koden står i `AGENTS.md`.
 | **Tre utseenden som egna CSS-filer** | samma sida och kod för alla. Varje skin sätter bara färger, typsnitt och form |
 | **Typsnitt med bara latinska bokstäver** | cirka 80 kB i stället för flera MB. Japanska tecken tas från telefonens egna typsnitt |
 | **Kuromoji** delar upp texten i ord | färdigt bibliotek som fungerar utan nät |
+| **KanjiVG** visar hur tecken ritas | en stor öppen samling med streckordning för kana och kanji. Linjerna ritas direkt av webbläsaren |
 | **JMdict och KANJIDIC2** förklarar ord och kanji | stora öppna ordböcker. De finns bara på engelska i den utgåva som används |
 | **Egna svenska förklaringar** av partiklar och böjningar | ordböckerna förklarar dem dåligt för nybörjare |
 | **Telefonens egen röst** läser upp | ingen nedladdning, och inget skickas ut |
@@ -45,7 +46,8 @@ Regler och arbetssätt för den som ändrar koden står i `AGENTS.md`.
 | `svep.js` | känner av när ett finger drar i sidled |
 | `blad.js` | visar sidan och låter sidorna bredvid glida in |
 | `forbered.js` | ritar nästa och förra sidan i bakgrunden |
-| `stortecken.js` | visar ett tecken stort när man trycker på det |
+| `stortecken.js` | visar ett tecken stort och ritar det streck för streck |
+| `rader.js` | läser de packade ordlistorna rad för rad |
 | `spalter.js` | hittar spalterna i bilden och märker orden som börjar en ny rad |
 | `pauser.js` | sätter ut pauser i repliken innan den översätts |
 | `oversattkoll.js` | känner igen en översättning som inte lyckades |
@@ -73,7 +75,7 @@ Regler och arbetssätt för den som ändrar koden står i `AGENTS.md`.
 | `models/` | bubbelmodell, teckenlista, översättare och ordlistor |
 | `vendor/` | färdiga bibliotek, oförändrade: ONNX Runtime Web, Transformers.js, PDF.js och Kuromoji |
 | `typsnitt/` | Dela Gothic One, Reggae One, Shippori Mincho B1 och Zen Kaku Gothic New |
-| `verktyg/` | `bygg_ordlista.py` gör `models/ordbok/`, `ikon.svg` är källan till ikonerna |
+| `verktyg/` | `bygg_ordlista.py` gör `models/ordbok/`, `bygg_streck.py` gör `models/streck.tsv.gz`, `ikon.svg` är källan till ikonerna |
 
 ## Modeller och licenser
 - `models/bubblor.onnx`: comic-text-detector (GPL-3.0), ändrad: bara delen som ger textrutor är kvar.
@@ -81,6 +83,7 @@ Regler och arbetssätt för den som ändrar koden står i `AGENTS.md`.
 - `models/oversattare/`: LFM2-350M-ENJP-MT från Liquid AI (LFM Open License v1.0, se `LICENSE` där, med gräns för kommersiell användning). **Ändrad:** ordlistan är packad till 4 bitar, positionstabellen kortad och bara sista ordets sannolikheter räknas ut. Vikterna är delade i filer om 30 MB.
 - `vendor/`: ONNX Runtime Web (MIT, Microsoft), Transformers.js (Apache-2.0, se `vendor/LICENSE-transformers.txt`).
 - `models/ordbok/`: gjord av JMdict och KANJIDIC2, © Electronic Dictionary Research and Development Group (CC BY-SA 4.0), utgåva 2020 via PyPI-paketet jamdict-data 1.5. **Ändrad:** förkortad och omgjord till textrader med `verktyg/bygg_ordlista.py`.
+- `models/streck.tsv.gz`: gjord av KanjiVG r20240807, © Ulrich Apel (CC BY-SA 3.0), https://kanjivg.tagaini.net. **Ändrad:** bara japanska tecken, avrundad och omgjord till textrader med `verktyg/bygg_streck.py`. Filen har samma licens.
 - `vendor/pdfjs/`: PDF.js 6.5.438 (Apache-2.0, Mozilla), den varianten som även klarar äldre webbläsare, med teckentabeller för japanska. Licenserna ligger i mappen.
 - `vendor/kuromoji/`: kuromoji.js 0.1.2 (Apache-2.0) med ordlistan IPADIC (se `NOTICE.md` där).
 - `typsnitt/`: SIL Open Font License 1.1, se `OFL.txt` där. Hämtade oförändrade från Fontsource, bara de latinska delarna. Tecknen ド, ン, 週 och 刊 i `index.html` är ritade av Reggae One.
