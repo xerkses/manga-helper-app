@@ -17,6 +17,7 @@ Webbapp för mobilen som hjälper en nybörjare att läsa japansk manga: fota en
 - Användaren ska kunna rätta texten om den lästs fel.
 - **Checka in och pusha bara när användaren ber om det.** Allt på `main` publiceras direkt på webben.
 - **Större ändringar görs på en egen gren**, till exempel nya funktioner eller ett nytt utseende. Små rättningar görs direkt på `main`. Grenen läggs ihop med `main` först när användaren har provat och säger till. För att prova på telefonen kan användaren tillfälligt välja grenen under Settings → Pages på GitHub.
+- **Incheckningar görs i ägarens namn:** `xerkses <5887502+xerkses@users.noreply.github.com>`, både som författare och incheckare. Skriv inga rader om AI-verktyg i meddelandet, som `Co-Authored-By` eller länkar till sessioner. Använd aldrig ägarens riktiga e-postadress, för repot är öppet för alla.
 - Repot är öppet. Lägg aldrig in användarens foton eller mangasidor, inte heller som testdata.
 - Commit-meddelanden på svenska.
 
