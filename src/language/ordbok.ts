@@ -58,6 +58,8 @@ export function lookUp(token: DictionaryToken, found: Dictionary) {
   return { ...best, senses: [...fitting, ...best.senses.filter(sense => !fitting.includes(sense))] };
 }
 
+export const isOld = (entry: Entry) => entry.senses.every(sense => sense.tags.includes("gammalt") || sense.tags.includes("ovanligt"));
+
 function scoreEntry(entry: Entry, form: string, kinds: string[], reading: string, sound: string) {
   const usuallyKana = !entry.kanji.length || entry.senses[0].tags.includes("uk");
   let score = 0;
@@ -65,7 +67,7 @@ function scoreEntry(entry: Entry, form: string, kinds: string[], reading: string
   if (entry.common) score += POINTS.common;
   if (!hasKanji(form) && usuallyKana) score += POINTS.writtenInKana;
   if (hasKanji(form) && entry.kanji[0] === form) score += POINTS.mainSpelling;
-  if (entry.senses.every(sense => sense.tags.includes("gammalt") || sense.tags.includes("ovanligt"))) score += POINTS.old;
+  if (isOld(entry)) score += POINTS.old;
   // De två första ljuden räcker, för slutet böjs
   if (reading && reading[0] === sound[0]) score += POINTS.sameSound * (reading.length > 1 && reading[1] === sound[1] ? 2 : 1);
   return score;

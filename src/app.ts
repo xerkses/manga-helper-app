@@ -32,7 +32,7 @@ let attempt = 0;       // hur många gånger sidan har lästs om
 let current = -1;      // vald bubbla, -1 om ingen
 let latest = 0;        // bubblan som valdes senast, för att kunna öppna panelen igen
 let kanji: KanjiMap = {};   // förklaringar av sidans kanji
-const WORDS_VERSION = 4;   // höj när orden eller översättningarna blir annorlunda, så görs de sparade om
+const WORDS_VERSION = 5;   // höj när orden eller översättningarna blir annorlunda, så görs de sparade om
 let wordsReady: Promise<void> = Promise.resolve();   // klart när orden är uppslagna, så att översättaren kan vänta på minnet
 
 function note(text: string) { $("note").textContent = text; $("note").hidden = !text; }

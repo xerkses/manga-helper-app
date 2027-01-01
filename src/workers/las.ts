@@ -176,7 +176,9 @@ onmessage = async ({ data: { bitmap, attempt, cores } }: MessageEvent<ReadJob>) 
     const send = () => { for (const { bubble } of held) postMessage({ bubble }); held = []; };
     for (const [i, b] of boxes.entries()) {
       postMessage({ step: `Läser bubbla ${i + 1} av ${boxes.length} …` });
-      for (const { text, sureness, box } of await readBubble(bitmap, b, m, margin)) {
+      for (const { text: read, sureness, box } of await readBubble(bitmap, b, m, margin)) {
+        // Latinska bokstäver sist i en osäker läsning är skräp, som rlo av PLUS, och förstör översättningen
+        const text = sureness < SURE && !isMostlyLatin(read) ? read.replace(/[a-z]{2,}[.!]*$/i, "") : read;
         const isSure = isJapanese(text) && !isMostlyLatin(text) && sureness > LIKELY;
         if (isSure) sure += text.length;
         if (isMostlyLatin(text)) latin += text.length;

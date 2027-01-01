@@ -1,8 +1,8 @@
 // Delar upp en replik i ord och förklarar varje ord. Kuromoji delar upp texten i små bitar (tokens);
 // här sätts böjningar ihop med sitt verb till grupper, och varje grupp blir ett förklarat ord.
-import { ENDINGS, FORMS, IMPERATIVE, KINDS, PARTICLES, SLANG_NOTE, SMALL } from "./grammatik.ts";
+import { ABLE, ENDINGS, FORMS, IMPERATIVE, KINDS, PARTICLES, SLANG_NOTE, SMALL } from "./grammatik.ts";
 import { hasKanji, hiragana, isJapanese, ruby } from "./kana.ts";
-import { dictionaryForms, lookUp, type Dictionary, type Entry } from "./ordbok.ts";
+import { dictionaryForms, isOld, lookUp, type Dictionary, type Entry } from "./ordbok.ts";
 import { isWord } from "./arord.ts";
 import type { Ending, Part, Word } from "../types/types.ts";
 import type { Token, Tokenizer } from "../vendor/kuromoji/kuromoji.js";
@@ -22,7 +22,7 @@ const SLANG: Record<string, string> = {
 };
 const EXCLAMATIONS = ["ったく", "もォ", "もぉ"];
 const YATSU = "(?<![おはア-ヶ])やつ(?=ない|ねえ|だ|が|は|を|も|に|の|ら|$|[…！？!?])";   // やつ som eget ord, inte i おやつ
-const CUT_OUT = new RegExp(`(${[...Object.keys(SLANG), ...EXCLAMATIONS, YATSU].join("|")})`);
+const CUT_OUT = new RegExp(`(${[...Object.keys(SLANG), ...EXCLAMATIONS, YATSU].join("|")}|[a-z]+)`, "i");   // latinska bokstäver är ofta fel lästa och får inte påverka orden bredvid
 
 const makeToken = (text: string, base: string, pos: string, kind: string): AppToken =>
   ({ surface_form: text, basic_form: base, reading: text, pos, pos_detail_1: kind, conjugated_form: "*" });
@@ -32,6 +32,7 @@ export function splitText(text: string, tokenizer: Tokenizer): AppToken[] {
   return text.normalize("NFC").split(CUT_OUT).flatMap((part, i) => {
     if (!part) return [];
     if (SLANG[part]) return [{ ...makeToken(part, SLANG[part], "形容詞", "自立"), slang: true }];
+    if (!isJapanese(part)) return [makeToken(part, part, "記号", "一般")];
     if (i % 2) return [makeToken(part, part, part === "やつ" ? "名詞" : "感動詞", "一般")];
     return tokenizer.tokenize(part).flatMap(splitSugiyo).flatMap(splitDays).map(useNihon);
   });
@@ -97,6 +98,7 @@ export function wantedForms(groupLists: Token[][][]) {
   const forms = new Set<string>();
   for (const groups of groupLists) groups.forEach((group, i) => {
     for (const form of dictionaryForms(group[0])) forms.add(form);
+    forms.add(verbBehind(group[0]));
     for (const size of [2, 3, 4]) forms.add(compoundText(groups, i, size) ?? "");
   });
   forms.delete("");
@@ -154,6 +156,21 @@ function explainCompound(tokens: Token[], found: Dictionary) {
   return word;
 }
 
+// 読める (kan läsa) och 出せ (ta fram!) saknas i ordlistan, men kommer av 読む och 出す
+const E_TO_U: Record<string, string> = { "え": "う", "け": "く", "げ": "ぐ", "せ": "す", "て": "つ", "ね": "ぬ", "べ": "ぶ", "め": "む", "れ": "る" };
+function verbBehind({ pos, basic_form }: Token) {
+  const ending = E_TO_U[basic_form?.at(-2) ?? ""];
+  return pos === "動詞" && ending && basic_form.endsWith("る") ? basic_form.slice(0, -2) + ending : "";
+}
+function explainAble(word: Word, group: AppToken[], found: Dictionary) {
+  const [first] = group, base = verbBehind(first), entry = base && lookUp({ ...first, basic_form: base }, found);
+  if (!entry) return null;
+  const isDemand = group.length === 1 && !first.surface_form.endsWith("る");
+  word.base = base;
+  word.endings = [[first.surface_form, isDemand ? IMPERATIVE : ABLE, ""], ...word.endings];
+  return entry;
+}
+
 function explainGroup(group: AppToken[], before: Part | undefined, found: Dictionary) {
   const first = group[0];
   const particle = first.pos === "助詞" && explainParticle(group, before);
@@ -164,7 +181,8 @@ function explainGroup(group: AppToken[], before: Part | undefined, found: Dictio
     if (word.text !== first.basic_form) word.base = first.basic_form;
     word.endings = explainEndings(group);
   }
-  const small = findSmallWord(first, word.text, before), entry = small ? null : lookUp(first, found);
+  const small = findSmallWord(first, word.text, before), listed = small ? null : lookUp(first, found);
+  const entry = small || listed && !isOld(listed) ? listed : explainAble(word, group, found) ?? listed;
   if (small) {
     word.kind = small[0];
     word.meanings = [swedish(small[1])];
@@ -174,7 +192,7 @@ function explainGroup(group: AppToken[], before: Part | undefined, found: Dictio
     if (!first.reading && group.length === 1) word.reading = hiragana(entry.reading);
     if (isPronoun(first, entry)) word.kind = "pronomen";
   } else if (first.pos_detail_2 === "人名") word.meanings = [swedish("Ett namn på en person.")];
-  else if (first.pos_detail_2 === "地域") word.meanings = [swedish("Ett ortnamn.")];
+  else if (first.pos_detail_1 === "固有名詞") word.meanings = [swedish("Ett namn, på en plats eller person. Namn kan läsas på flera sätt.")];
   return word;
 }
 

@@ -146,10 +146,19 @@ export const FORMS: Record<string, string> = {
 // Former av verbet eller adjektivet självt
 export const IMPERATIVE = "Uppmaning: ”gör det!”. Rakt på sak och ofta hårt.";
 
+export const ABLE = "”Kan …”: att man kan göra det.";
+
 export const SLANG_NOTE = "Grovt talspråk: ljuden på slutet har dragits ihop.";
 
 // Småord som är vanliga och svåra att förstå av en ordlista: [ordklass, förklaring]
 export const SMALL: Record<string, [kind: string, meaning: string]> = {
+  "すごい": ["adjektiv", "”Fantastisk”, ”otrolig”. Ibland ”hemsk”. Framför ett annat ord: ”väldigt”."],
+  "凄い": ["adjektiv", "”Fantastisk”, ”otrolig”. Ibland ”hemsk”. Framför ett annat ord: ”väldigt”."],
+  "ヤバい": ["adjektiv", "”Farligt”, ”illa”. I slang också ”grymt bra”."],
+  "しょうがない": ["uttryck", "”Det går inte att göra något åt.”"],
+  "しょうがねえ": ["uttryck", "”Det går inte att göra något åt.” Grovt talspråk."],
+  "仕方ない": ["uttryck", "”Det går inte att göra något åt.”"],
+  "仕方がない": ["uttryck", "”Det går inte att göra något åt.”"],
   "だ": ["hjälpord", "”Är”, vardagligt."],
   "だろ": ["hjälpord", "”Väl?”, ”nog”. Kort form av だろう."],
   "だろう": ["hjälpord", "”Nog”, ”väl”."],
