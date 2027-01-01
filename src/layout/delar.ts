@@ -11,6 +11,22 @@ export interface Cuts {
 }
 export const isHorizontal = ({ w, h }: { w: number; h: number }) => w > h * 1.5;
 
+// ---- Bubblor som sitter ihop ----
+// De hittas ibland som en enda ruta. Mellan dem är tomrummet bredare än en spalt, och så brett är det aldrig inne i en bubbla.
+export function touchingBubbles(image: GrayImage): { from: number; to: number }[] {
+  const { w, h } = image, whole = [{ from: 0, to: w }], width = columnWidth(inkPerColumn(image), w, h);
+  if (!width) return whole;
+  const ink = darkerThanAround(image);
+  const hasText = (x: number) => { let sum = 0; for (let y = 0; y < h; y++) if (ink[y * w + x]) sum++; return sum > h * .01; };
+  const parts: { from: number; to: number }[] = [];
+  for (const text of runs(w, hasText)) {
+    const last = parts.at(-1);
+    if (last && text.from - last.to <= width) last.to = text.to; else parts.push({ ...text });
+  }
+  const real = parts.filter(part => part.to - part.from > width * .4);   // smalare är en bit av bubblans kant
+  return real.length > 1 ? real : whole;
+}
+
 // ---- Lodrät text: delas mellan två spalter ----
 // Ger undefined om bubblan inte har jämna spalter
 export function columnCuts(image: GrayImage): Cuts | undefined {

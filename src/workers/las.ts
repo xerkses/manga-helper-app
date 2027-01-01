@@ -2,7 +2,7 @@
 import * as ort from "../vendor/ort.wasm.min.mjs";
 import { setCores } from "../services/karnor.ts";
 import { OCR_FILES, stored } from "../services/modeller.ts";
-import { type Cuts, columnCuts, findRows, findTilt, isHorizontal, rowCuts } from "../layout/delar.ts";
+import { type Cuts, columnCuts, findRows, findTilt, isHorizontal, rowCuts, touchingBubbles } from "../layout/delar.ts";
 import { isJapanese, isMostlyLatin } from "../language/kana.ts";
 import { overlap, readingOrder, surroundsOthers } from "../layout/ordning.ts";
 import type { Box, GrayImage, ReadBubble, ReadJob, ReadResult } from "../types/types.ts";
@@ -57,7 +57,14 @@ async function findBoxes(bitmap: ImageBitmap, finder: ort.InferenceSession, leas
   // Behåll den säkraste rutan när flera ligger på samma text
   const keep: Box[] = [];
   for (const b of found.sort((a, b) => b.score - a.score)) if (keep.every(k => overlap(k, b) < .35)) keep.push(b);
-  return keep.filter(b => !surroundsOthers(b, keep));
+  return keep.filter(b => !surroundsOthers(b, keep)).flatMap(b => separate(bitmap, b));
+}
+function separate(bitmap: ImageBitmap, b: Box): Box[] {
+  const x = Math.max(0, Math.floor(b.x)), y = Math.max(0, Math.floor(b.y));
+  const box = { x, y, w: Math.min(bitmap.width - x, Math.ceil(b.w)), h: Math.min(bitmap.height - y, Math.ceil(b.h)) };
+  if (isHorizontal(box)) return [b];
+  const parts = touchingBubbles(grayPart(bitmap, box));
+  return parts.length > 1 ? parts.map(({ from, to }) => ({ ...box, x: x + from, w: to - from })) : [b];
 }
 
 // Sidan i gråskala och lagom storlek, så att läsordningen kan utgå från serierutorna
@@ -121,7 +128,7 @@ function join(parts: Reading[]): Reading {
 const LIKELY = .75;   // ur engelsk text har påhittad japanska legat under det
 const GUESS = .5;   // under det har texten varit ren gissning
 const SURE = .9;   // rätt lästa bubblor ligger oftast på .95 och uppåt
-interface Reading { text: string; sureness: number; length: number }   // sureness är medelvärdet för tecknen, 0 till 1
+interface Reading { text: string; sureness: number; length: number; isEnglish?: boolean }   // sureness är medelvärdet för tecknen, 0 till 1
 interface Piece extends Reading { box: Box }
 async function readText(bitmap: ImageBitmap, { x, y, w, h }: Box, m: Reader): Promise<Reading> {
   const px = pixels(bitmap, x, y, w, h, 224, 224), S = 224 * 224, input = new Float32Array(3 * S);
@@ -144,7 +151,7 @@ async function readText(bitmap: ImageBitmap, { x, y, w, h }: Box, m: Reader): Pr
   const length = Math.max(1, ids.length - 1);
   // Upprepade bokstäver är ingen text, och bara punkter är osäkert: då kan modellen ha missat resten
   if (isStuck(ids) && isLetter(text.slice(-1))) return { text: "", sureness: 0, length };
-  return isJapanese(text) ? { text, sureness: sureness / length, length } : { text, sureness: 0, length: 0 };
+  return isJapanese(text) ? { text, sureness: sureness / length, length } : { text, sureness: 0, length: 0, isEnglish: isMostlyLatin(text) && sureness / length > SURE };
 }
 // Samma tecken tio gånger i rad, oftast punkter. Modellen slutar inte själv.
 const isLetter = (char: string) => isJapanese(char) && !/[ー・]/.test(char);
@@ -176,13 +183,15 @@ onmessage = async ({ data: { bitmap, attempt, cores } }: MessageEvent<ReadJob>) 
     const send = () => { for (const { bubble } of held) postMessage({ bubble }); held = []; };
     for (const [i, b] of boxes.entries()) {
       postMessage({ step: `Läser bubbla ${i + 1} av ${boxes.length} …` });
-      for (const { text: read, sureness, box } of await readBubble(bitmap, b, m, margin)) {
+      for (const { text: read, sureness, isEnglish, box } of await readBubble(bitmap, b, m, margin)) {
         // Latinska bokstäver sist i en osäker läsning är skräp, som rlo av PLUS, och förstör översättningen
         const text = sureness < SURE && !isMostlyLatin(read) ? read.replace(/[a-z]{2,}[.!]*$/i, "") : read;
         const isSure = isJapanese(text) && !isMostlyLatin(text) && sureness > LIKELY;
         if (isSure) sure += text.length;
         if (isMostlyLatin(text)) latin += text.length;
-        else if (isJapanese(text) && sureness > GUESS) held.push({ bubble: { text, box: share(box, bitmap), guessed: sureness < SURE }, isSure });
+        // Säkert läst engelska visas också, som DEATH NOTE på en japansk sida
+        if (isEnglish) held.push({ bubble: { text, box: share(box, bitmap) }, isSure: false });
+        if (!isMostlyLatin(text) && isJapanese(text) && sureness > GUESS) held.push({ bubble: { text, box: share(box, bitmap), guessed: sureness < SURE }, isSure });
       }
       if (sure > latin) send();
     }

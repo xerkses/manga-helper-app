@@ -19,6 +19,7 @@ import { drag, placeBeside, removeBeside, showCanvas, slideBack, slideTo } from 
 import { getPage, keepOnly, prepareAround } from "./services/forbered.ts";
 import { AHEAD_STEP, readInAdvance, readsAhead } from "./services/forvag.ts";
 import { watchSwipes } from "./components/svep.ts";
+import { isJapanese } from "./language/kana.ts";
 import type { Book, Bubble, KanjiMap, ReadBubble, ReadJob, ReadResult, SavedBubble, SavedText, WordsJob, WordsResult } from "./types/types.ts";
 
 let page: HTMLCanvasElement | null = null;
@@ -545,8 +546,9 @@ async function translate(b: Bubble) {
   const attempt = b.attempt = {};   // ett nytt försök gör att svaret på det förra inte används
   const isCurrent = () => b.attempt === attempt && bubbles.includes(b);
   const renderIfShown = () => { if (bubbles[current] === b) render(); };   // panelen ska inte röras när en annan bubbla översätts
-  b.state = "loading";
   b.english = "";
+  if (!isJapanese(b.text)) { b.state = "done"; renderIfShown(); return keepText(); }
+  b.state = "loading";
   renderIfShown();
   await wordsReady;
   if (!translatorReady()) await freeNeighbours();
@@ -665,6 +667,7 @@ function original(b: Bubble) {
 }
 function translation(b: Bubble) {
   const english = (text: string) => el("p", { lang: "en", className: "en", textContent: text });
+  if (!isJapanese(b.text)) return [el("p", { textContent: "Den här texten är redan på engelska." })];
   if (b.state === "done") {
     const out = [el("small", { textContent: "Ungefär på engelska" }), english(b.english || "Översättningen blev tom.")];
     if (b.unsure) out.push(el("p", { className: "from", textContent: "Översättaren klarade inte hela repliken. Lita hellre på orden." }));
@@ -677,7 +680,7 @@ function translation(b: Bubble) {
   return b.english ? [english(b.english), status] : [status];
 }
 function wordSection(b: Bubble) {
-  if (reading) return [];
+  if (reading || !isJapanese(b.text)) return [];
   if (b.wordsError) return [el("p", { textContent: "Orden kunde inte slås upp." }), row(button("Försök igen", () => redoWords(b)))];
   if (!b.words) return [el("p", { textContent: "Slår upp orden …" })];
   b.wordsNode ??= wordList(b.words, kanji, (wrong, right) => correct(b, b.text.replaceAll(wrong, right)));   // sparas, så att det man har fällt ut förblir öppet
