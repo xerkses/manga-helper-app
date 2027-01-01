@@ -497,6 +497,12 @@ ol.words>li {
 .signs small {
   font-size: 12px;
 }
+.signs .means {
+  max-width: 120px;
+  margin-top: 4px;
+  font-size: 14px;
+  font-weight: 400;
+}
 .from {
   margin: 0 0 2px;
   color: var(--soft);

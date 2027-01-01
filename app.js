@@ -1,6 +1,6 @@
 // Skärmen: nedladdning, sidan med bubblor och panelen för den valda bubblan
 import { Stopped, jobRunning, runJob, startTranslator, stopJob, stopTranslator, takeCrashedStep, translateText, translatorReady } from "./arbetare.js";
-import { bookFile, listBooks, removeAllBooks, removeBook, saveBook, updateBook } from "./bocker.js";
+import { bookFile, listBooks, removeAllBooks, removeBook, saveBook, savedText, saveText, updateBook } from "./bocker.js";
 import { $, el, megabytes } from "./dom.js";
 import { ask } from "./fraga.js";
 import { showLibrary } from "./hylla.js";
@@ -19,6 +19,7 @@ let pdf = null;        // { file, number, pages, id } när sidan kommer från en
 let bubbles = [];      // { text, box, words, state, english, ... }
 let current = -1;      // vald bubbla, -1 om ingen
 let kanji = {};        // förklaringar av sidans kanji
+const WORDS_VERSION = 1;   // höj när orden sparas på ett nytt sätt eller ordlistan ändras, så slås de upp igen
 let wordsReady = Promise.resolve();   // klart när orden är uppslagna, så att översättaren kan vänta på minnet
 
 function note(text) { $("note").textContent = text; $("note").hidden = !text; }
@@ -102,7 +103,7 @@ async function bookMenu(book) {
   await refreshLibrary();
 }
 $("removebooks").onclick = async () => {
-  const text = "Kopiorna i appen tas bort, och vilken sida du var på. Originalen i Filer påverkas inte.";
+  const text = "Kopiorna i appen tas bort, med sparad text och vilken sida du var på. Originalen i Filer påverkas inte.";
   if (await ask("Ta bort alla böcker?", text, { keep: "Behåll böckerna", remove: "Ta bort alla" }) !== "remove") return;
   await removeAllBooks().catch(() => note("Böckerna gick inte att ta bort. Försök igen."));
   await refreshLibrary();
@@ -113,7 +114,7 @@ async function addPdf(file) {
   const name = file.name.replace(/\.pdf$/i, "");
   const known = (await listBooks().catch(() => [])).find(book => book.name === name && book.size === file.size);
   if (known) return openBook(known);
-  const text = `Då kommer appen ihåg vilken sida du är på. Kopian tar ${megabytes(file.size)} på telefonen och skickas aldrig någonstans.`;
+  const text = `Då kommer appen ihåg vilken sida du är på och vad som redan är läst. Kopian tar ${megabytes(file.size)} på telefonen och skickas aldrig någonstans.`;
   const answer = await ask(`Spara ”${name}” i bokhyllan?`, text, { save: "Spara i bokhyllan", read: "Läs utan att spara" });
   if (!answer) return;
   await openPdf({ file, number: 1, pages: 1 });
@@ -125,7 +126,8 @@ async function keepPdf(name) {
   try {
     await saveBook({ id, name, size: mine.file.size, cover: makeCover(page), number: 1, pages: mine.pages, opened: Date.now() }, mine.file);
     mine.id = id;
-    if (mine.number !== 1) rememberPlace(mine);   // man hann bläddra medan boken sparades
+    if (pdf === mine) keepText();   // man hann läsa sidan eller bläddra medan boken sparades
+    if (mine.number !== 1) rememberPlace(mine);
   } catch (e) {
     console.warn(e);
     note("Boken gick inte att spara. Det kan vara ont om plats på telefonen.");
@@ -174,6 +176,7 @@ async function turnTo(number) {
   forgetText();
   $("status").textContent = "Svep till rätt sida och tryck på Läs sidan.";
   // En förberedd sida visas direkt. Visa bara att man måste vänta om det tar tid, annars blinkar det.
+  let text = null;   // det som redan är läst på sidan
   let back = null;   // klart när en halvdragen sida har glidit tillbaka
   const showWaiting = () => {
     if (pdf !== mine) return;
@@ -181,6 +184,7 @@ async function turnTo(number) {
     for (const control of $("pdf").querySelectorAll("button, input")) control.disabled = true;
     if (turned) back = slideBack();
   };
+  const looking = pdf.id ? savedText(pdf.id, number).catch(console.warn) : null;
   const waiting = setTimeout(showWaiting, 100);
   if (!turned) showWaiting();   // boken öppnas, så det finns ingen sida att visa än
   try {
@@ -190,6 +194,8 @@ async function turnTo(number) {
     if (pdf === mine && turned) await slideTo(canvas, side);
     if (pdf !== mine) return;   // PDF:en stängdes under tiden
     Object.assign(pdf, { number, pages });
+    text = await looking;
+    if (pdf !== mine) return;
     showPage(canvas);
   } catch (e) {
     clearTimeout(waiting);
@@ -200,6 +206,7 @@ async function turnTo(number) {
   }
   turning = false;
   showPlace();
+  if (text) showSavedText(text);
   if (pdf.id) rememberPlace(pdf);
   prepareAround(pdf.file, number, pdf.pages, (beside, canvas) => placeBeside(canvas, beside > number ? "next" : "previous"));
 }
@@ -238,6 +245,28 @@ $("slider").oninput = () => { $("number").value = $("slider").value; };
 $("slider").onchange = () => $("number").onchange();
 $("readpdf").onclick = () => { if (turning) return; $("readpdf").disabled = true; readPage(); };
 
+// ---- Den lästa texten sparas med boken ----
+function showSavedText(saved) {
+  kanji = saved.kanji;
+  bubbles = saved.bubbles;
+  $("readpdf").disabled = true;
+  showBubbles();
+  $("time").textContent = "Texten är sparad sedan förra gången.";
+  const missing = bubbles.filter(b => !b.words || saved.wordsVersion !== WORDS_VERSION);
+  if (missing.length) lookUpWords(missing);
+}
+function keepText() {
+  if (!pdf?.id || !bubbles.length) return;
+  const list = bubbles.map(({ text, box, edited, words, english, state }) =>
+    state === "done" ? { text, box, edited, words, state, english } : { text, box, edited, words, state: "new" });
+  saveText(pdf.id, pdf.number, { bubbles: list, kanji, wordsVersion: WORDS_VERSION }).catch(console.warn);
+}
+// Sidorna bredvid tar minne som de tunga stegen behöver
+function freeNeighbours() {
+  removeBeside();
+  return keepOnly([pdf?.number]);
+}
+
 // ---- Läs sidan ----
 async function readPage() {
   stopTranslator();
@@ -245,8 +274,7 @@ async function readPage() {
   $("status").textContent = "Startar …";
   const began = performance.now(), thisPage = page;
   try {
-    removeBeside();
-    await keepOnly([pdf?.number]);   // sidorna bredvid tar minne som läsningen behöver
+    await freeNeighbours();
     if (page !== thisPage) return;
     const bitmap = await createImageBitmap(page);
     if (page !== thisPage) return bitmap.close();   // sidan togs bort under tiden
@@ -257,9 +285,9 @@ async function readPage() {
     console.warn(e);
     return showError("Läsningen misslyckades. Försök igen.");
   }
-  drawBubbles();
   if (!bubbles.length) return showError("Jag hittade ingen japansk text." + (pdf ? "" : " Prova en rakare och skarpare bild."));
-  $("status").textContent = `${bubbles.length} bubblor. Tryck på en, börja med 1.`;
+  showBubbles();
+  keepText();
   $("time").textContent = `Sidan lästes på ${secondsSince(began)}.`;
   await lookUpWords(bubbles);
   // Starta översättaren i förväg, men låt telefonen hinna lämna tillbaka minnet först
@@ -278,6 +306,10 @@ function showError(text) {
   $("err").hidden = false;
 }
 
+function showBubbles() {
+  drawBubbles();
+  $("status").textContent = `${bubbles.length} bubblor. Tryck på en, börja med 1.`;
+}
 function drawBubbles() {
   $("page").querySelectorAll(".bub").forEach(button => button.remove());
   bubbles.forEach(({ text, box }, i) => {
@@ -324,6 +356,7 @@ function lookUpWords(list) {
   return wordsReady = runJob("ord.js", list.map(b => b.text), { step: "slå upp orden" }).then(result => {
     Object.assign(kanji, result.kanji);
     list.forEach((b, i) => { b.words = result.words[i]; });
+    keepText();
   }).catch(e => {
     if (e instanceof Stopped) return;
     console.warn(e);
@@ -338,12 +371,14 @@ async function translate(b) {
   b.english = "";
   render();
   await wordsReady;
+  if (!translatorReady()) await freeNeighbours();
   if (!isCurrent()) return;
   try {
     const english = await translateText(b.text, partial => { if (isCurrent()) { b.english = partial; showPartial(b); } });
     if (!isCurrent()) return;
     b.english = english;
     b.state = "done";
+    keepText();
   } catch (e) {
     if (!isCurrent()) return;
     if (!(e instanceof Stopped)) console.warn(e);
@@ -370,6 +405,7 @@ function correct(b, text) {
   b.state = "new";
   drawBubbles();
   redoWords(b);
+  keepText();
 }
 
 // ---- Panelen ----

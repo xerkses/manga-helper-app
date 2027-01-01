@@ -1,6 +1,7 @@
 // Bygger det som visas om orden: färgad text, en ruta per tecken och ett kort per ord
 import { el, japanese } from "./dom.js";
 import { latin, script, sounds } from "./kana.js";
+import { splitReading } from "./kanjilasning.js";
 import { listenButton } from "./rost.js";
 
 const SCRIPTS = { kanji: "Kanji", hiragana: "Hiragana", katakana: "Katakana" };
@@ -33,7 +34,7 @@ function wordCard(word, kanji) {
     el("p", { className: "word" }, el("span", { lang: "ja" }, ...colored(word.text)), " ", el("small", { textContent: word.kind })),
     el("p", { className: "yomi" }, japanese(word.reading), " ", el("b", { textContent: latin(word.reading) }),
       listenButton(word.reading, `Lyssna på ${word.text}`)),
-    signs(word));
+    ...signs(word, kanji));
   if (word.base) card.append(el("p", { className: "from" }, "Grundform: ", japanese(withNote(word.base, word.baseReading))));
   card.append(...meanings(word));
   if (word.endings.length) card.append(endings(word));
@@ -43,21 +44,33 @@ function wordCard(word, kanji) {
 }
 const withNote = (text, note) => note ? `${text}（${note}）` : text;
 
-// En ruta per tecken: tecknet, hur det låter och vilken sort det är
-function signs(word) {
-  const tiles = word.ruby.flatMap(([text, reading]) => reading ? [sign(text, latin(reading))] : kanaSigns(text, word));
-  return el("ul", { className: "signs" }, ...tiles);
+// En ruta per tecken: tecknet, hur det låter, vilken sort det är och vad en kanji betyder
+function signs(word, kanji) {
+  const together = [];   // läsningar som inte går att dela upp på tecknen, som otona för 大人
+  const tiles = word.ruby.flatMap(([text, reading]) => {
+    if (!reading) return kanaSigns(text, word);
+    const parts = splitReading(text, reading, kanji);
+    if (!parts) together.push(`${text} läses som en helhet: ${latin(reading)}.`);
+    return [...text].map((c, i, all) => sign(c, parts && latin(parts[i]), "", meaningOf(c, all[i - 1], kanji)));
+  });
+  return [el("ul", { className: "signs" }, ...tiles), ...together.map(text => el("p", { className: "from", textContent: text }))];
+}
+function meaningOf(c, before, kanji) {
+  if (c === "々") return el("span", { className: "means", textContent: `upprepar ${before}` });
+  const meanings = kanji[c]?.meaning.split("; ").slice(0, 2).join(", ");
+  return meanings && el("span", { className: "means", lang: "en", textContent: meanings });
 }
 function kanaSigns(text, word) {
   const isParticle = word.kind === "partikel" && word.text.length === 1;   // は läses wa som partikel
   return sounds(text).filter(s => script(s.text[0])).map(s => sign(s.text, isParticle ? latin(word.reading) : s.sound, s.note));
 }
-function sign(text, sound, note) {
+function sign(text, sound, note, meaning) {
   const type = script(text[0]);
   return el("li", {},
     el("b", { lang: "ja", className: type, textContent: text }),
     el("span", { textContent: sound || "–" }),
-    el("small", { textContent: note ? `${SCRIPTS[type]}, ${note}` : SCRIPTS[type] }));
+    el("small", { textContent: note ? `${SCRIPTS[type]}, ${note}` : SCRIPTS[type] }),
+    meaning || "");
 }
 
 function meanings(word) {
@@ -84,5 +97,5 @@ function kanjiDetails(chars, kanji) {
     if (kun) about.append(el("small", {}, "Japansk läsning: ", japanese(kun)));
     return el("div", { className: "about" }, el("b", { lang: "ja", textContent: c }), about);
   });
-  return el("details", {}, el("summary", {}, "Kanji: ", japanese(chars.join(" "))), ...rows);
+  return el("details", {}, el("summary", {}, "Mer om kanji: ", japanese(chars.join(" "))), ...rows);
 }

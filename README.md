@@ -21,7 +21,7 @@ Regler och arbetssätt för den som ändrar koden står i `AGENTS.md`.
 | **Vanlig processor i stället för grafikprocessor** | långsammare men tar mindre minne. En tidigare version med grafikprocessor stängdes av på iPhone, troligen för att minnet tog slut |
 | **PDF.js** öppnar PDF:er | Mozillas öppna bibliotek, fungerar utan nät. PDF är för krångligt att tolka med egen kod |
 | **Nästa och förra sidan ritas i förväg** | det går att bläddra utan väntan. De släpps innan texten läses, för då behövs minnet |
-| **IndexedDB** för bokhyllan | webbläsarens egen databas, klarar stora filer utan att läsa in dem i minnet. En webbapp på iPhone kan inte öppna originalet igen själv, så PDF:en sparas som kopia |
+| **IndexedDB** för bokhyllan | webbläsarens egen databas, klarar stora filer utan att läsa in dem i minnet. En webbapp på iPhone kan inte öppna originalet igen själv, så PDF:en sparas som kopia. Läst text och översättningar sparas med boken, så att sidan inte behöver läsas igen |
 | **Tre utseenden som egna CSS-filer** | samma sida och kod för alla. Varje skin sätter bara färger, typsnitt och form |
 | **Typsnitt med bara latinska bokstäver** | cirka 80 kB i stället för flera MB. Japanska tecken tas från telefonens egna typsnitt |
 | **Kuromoji** delar upp texten i ord | färdigt bibliotek som fungerar utan nät |
@@ -44,6 +44,7 @@ Regler och arbetssätt för den som ändrar koden står i `AGENTS.md`.
 | `svep.js` | känner av när ett finger drar i sidled |
 | `blad.js` | visar sidan och låter sidorna bredvid glida in |
 | `forbered.js` | ritar nästa och förra sidan i bakgrunden |
+| `kanjilasning.js` | delar upp ett ords läsning på dess kanji |
 | `ordkort.js` | bygger det som visas om varje ord: färger, teckenrutor, betydelser, kanji |
 | `rost.js` | läser upp med telefonens egen röst |
 | `dom.js` | små hjälpfunktioner för att bygga sidan |
@@ -60,7 +61,7 @@ Regler och arbetssätt för den som ändrar koden står i `AGENTS.md`.
 | `kana.js` | sorts tecken, ljudet i latinska bokstäver och läsningen ovanför kanji |
 | **Lagring och installation** | |
 | `modeller.js` | modellernas adresser, storlekar och lagring |
-| `bocker.js` | sparar, hämtar och tar bort böcker |
+| `bocker.js` | sparar, hämtar och tar bort böcker och deras lästa text |
 | `sw.js` | sparar appens filer så att den startar utan nät |
 | `manifest.webmanifest`, `ikon-180.png`, `ikon-mork.png` | namn och ikon på hemskärmen |
 | **Mappar** | |

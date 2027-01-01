@@ -9,7 +9,7 @@ Webbapp för mobilen som hjälper en nybörjare att läsa japansk manga: fota en
 ## Krav från användaren
 
 - **Allt ska fungera utan nät** efter första nedladdningen, och utan Claude eller någon annan tjänst.
-- **Bilder och text lämnar aldrig enheten.** Foton finns bara i minnet och släpps när sidan tas bort. PDF:er sparas i bokhyllan bara om användaren väljer det, och går alltid att ta bort, en i taget eller alla. Ingen analys, inga API-nycklar.
+- **Bilder och text lämnar aldrig enheten.** Foton finns bara i minnet och släpps när sidan tas bort. PDF:er sparas i bokhyllan bara om användaren väljer det, och går alltid att ta bort, en i taget eller alla. Läst text, rättningar och översättningar sparas med boken och tas bort med den. Ingen analys, inga API-nycklar.
 - **Språk:** gränssnitt, partiklar, böjningar och småord förklaras på svenska. Översättning, ord och kanji är på engelska.
 - Läsordning: rad för rad, höger till vänster. I böcker ligger nästa sida till vänster, så man sveper åt höger för att gå framåt.
 - **Tre utseenden** att välja mellan: Bläck (förvalt), Bokhylla och Veckotidning. Alla ska ha samma funktioner.
@@ -46,6 +46,7 @@ Webbapp för mobilen som hjälper en nybörjare att läsa japansk manga: fota en
 4. `ord.js` delar upp alla repliker i ord och slår upp dem.
 5. `oversatt.js` laddas i förväg och översätter en replik när användaren trycker på bubblan. Orden visas allt eftersom.
 6. Rättas en text stoppas översättaren, orden görs om för den repliken och översättaren startas igen.
+7. Texten, orden och översättningarna sparas med boken efter varje steg (`keepText` i `app.js`). En läst sida visas direkt nästa gång. Foton och PDF:er som läses utan att sparas lämnar inget efter sig.
 
 Vad varje fil gör, teknikvalen, licenserna och hur modellerna är ändrade står i `README.md`. Håll tabellerna där aktuella.
 
@@ -57,7 +58,7 @@ Vad varje fil gör, teknikvalen, licenserna och hur modellerna är ändrade stå
 - Modellernas storlekar i `modeller.js` måste stämma på byten, annars avbryts nedladdningen. Adresserna till Hugging Face pekar på en fast version.
 - Ändras översättarens eller läsmodellens filer måste användaren ladda ned dem igen. Undvik det, och säg till i förväg.
 - `localStorage` får bara innehålla vilket steg som pågick (`steg`), för att kunna berätta om en krasch, och valt utseende (`skin`). Aldrig innehåll.
-- Böckerna ligger i IndexedDB, `mangahjalpen`. Ändras hur de sparas måste gamla böcker följa med.
+- Böckerna ligger i IndexedDB, `mangahjalpen`. Ändras hur de sparas måste gamla böcker följa med. Ändras orden, ordlistan eller hur de sparas: höj `WORDS_VERSION` i `app.js`, så slås sparade ord upp igen.
 - Det som skiljer utseendena åt hör hemma i `skin-*.css`, inte i JavaScript. Nytt i gränssnittet ska kontrolleras i alla tre.
 - Uppläsning får bara använda röster med `localService`, eller Apples egna.
 - Texter i appen är korta och på vanlig svenska.
