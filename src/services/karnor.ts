@@ -1,10 +1,10 @@
 // Hur många av processorns kärnor modellerna får använda. Användaren väljer, och appen ändrar det aldrig själv.
 const START_LIMIT = 20000;   // så många millisekunder får kärnorna på sig att starta, annars kan appen vänta för evigt
 
+// Fler än två kärnor gav ingen vinst på iPhone
 export const SPEEDS: Record<string, { name: string; cores: number }> = {
   lugn: { name: "Lugn", cores: 1 },
   snabb: { name: "Snabb", cores: 2 },
-  snabbast: { name: "Snabbast", cores: 4 },
 };
 export function chosenSpeed() {
   let id = null;

@@ -63,7 +63,7 @@ Vad varje fil gör, teknikvalen, licenserna och hur modellerna är ändrade stå
 - **Adresser till filer i appen görs med `appUrl()`** (`src/utils/adress.ts`), för arbetarna ligger i en egen mapp.
 - Adresserna till `models/` och `vendor/` på webben får inte ändras, för då måste användaren ladda ned modellerna igen.
 - **Minnet är trångt på iPhone.** Appen har kraschat av det. Bara en tung arbetare i taget: avsluta den förra innan nästa startas. Allt sådant går genom `arbetare.ts`.
-- **Hastigheten väljer användaren** under Inställningar. Lugn gäller från början, och appen byter aldrig läge själv. Går något fel i ett snabbare läge föreslår den bara Lugn.
+- **Hastigheten väljer användaren** under Inställningar. Lugn gäller från början, och appen byter aldrig läge själv. Går något fel i läget Snabb föreslår den bara Lugn.
 - **Flera kärnor** bestäms i `karnor.ts` och kräver svarshuvudena från `sw.ts`. De gör också att filer från andra webbplatser bara kan hämtas med CORS.
 - **Vid varje ändring av en fil som ingår i appen: höj versionen på två ställen, i `CACHE` i `src/sw.ts` och längst ned i `public/index.html`.** Annars får installerade appar inte ändringen. De ska vara lika. Formatet är 0.0.0: höj den mittersta siffran för nya funktioner (och nollställ den sista), den sista för rättningar. Användaren ser numret på startsidan och ska få veta det när något läggs upp. Nya filer ska in i `FILES` i `src/sw.ts`, annars startar appen inte utan nät.
 - **Ändras innehållet i en fil i `public/models/` eller `public/vendor/` ska den få ett nytt namn.** `sw.ts` återanvänder dem från förra versionen.

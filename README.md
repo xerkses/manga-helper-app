@@ -36,7 +36,7 @@ Det finns bara en webbadress, och den visar den av grenarna som pushades senast.
 | **LFM2-350M-ENJP-MT**, krympt till 4 bitar, översätter | liten nog för mobilen och går direkt från japanska till engelska. Kvaliteten är ungefärlig |
 | **Vanlig processor i stället för grafikprocessor** | långsammare men tar mindre minne. En tidigare version med grafikprocessor stängdes av på iPhone, troligen för att minnet tog slut |
 | **Hastigheten väljs av användaren** | en webbapp får inte veta vilken telefon den körs på. Lugn (en kärna) gäller från början, och appen byter aldrig läge själv |
-| **Flera av processorns kärnor** i de snabbare lägena | går snabbare med samma modeller. Webbläsaren kräver särskilda svarshuvuden, som GitHub Pages inte kan skicka, så `sw.ts` lägger till dem. Det börjar gälla andra gången appen öppnas |
+| **Flera av processorns kärnor** i läget Snabb | två kärnor halverade lästiden på iPhone, med samma modeller. Fyra gav ingen vinst. Webbläsaren kräver särskilda svarshuvuden, som GitHub Pages inte kan skicka, så `sw.ts` lägger till dem. Det börjar gälla andra gången appen öppnas |
 | **PDF.js** öppnar PDF:er | Mozillas öppna bibliotek, fungerar utan nät. PDF är för krångligt att tolka med egen kod |
 | **Nästa och förra sidan ritas i förväg** | det går att bläddra utan väntan. De släpps innan texten läses, för då behövs minnet |
 | **IndexedDB** för bokhyllan | webbläsarens egen databas, klarar stora filer utan att läsa in dem i minnet. En webbapp på iPhone kan inte öppna originalet igen själv, så PDF:en sparas som kopia. Läst text och översättningar sparas med boken, så att sidan inte behöver läsas igen |
@@ -72,7 +72,7 @@ Det finns bara en webbadress, och den visar den av grenarna som pushades senast.
 | `arbetare.ts` | startar och stoppar arbetarna, en i taget, och minns vilket steg som pågick om appen kraschar |
 | `bocker.ts` | sparar, hämtar och tar bort böcker och deras lästa text |
 | `forbered.ts` | ritar nästa och förra sidan i bakgrunden |
-| `karnor.ts` | de tre hastigheterna, och hur många av processorns kärnor modellerna får använda |
+| `karnor.ts` | de två hastigheterna, och hur många av processorns kärnor modellerna får använda |
 | `modeller.ts` | modellernas adresser, storlekar och lagring |
 | `sida.ts` | gör en bild av ett foto eller av en sida i en PDF |
 | **`src/workers/`** | **tunga steg, som körs vid sidan av skärmen** |
