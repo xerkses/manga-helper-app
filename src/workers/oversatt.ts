@@ -21,7 +21,9 @@ const OPTIONS = {
   // Långsammare men snålare: håll inte kvar arbetsminne och gör inga extra kopior av vikterna
   session_options: { enableCpuMemArena: false, enableMemPattern: false, extra: { session: { disable_prepacking: "1" } } },
 };
-const tidy = (text: string) => text.replace(/^\s*-\s*/, "").trim();   // modellen inleder ibland med ett talstreck
+// Korta repliker som ”ん?” kan få modellen att upprepa sig: ”Hmm? Hmm? Hmm? Hmm? …”. Fyra gånger i rad räknas som att den har fastnat.
+const STUCK = /(\S.{2,}?)(?:\s*\1){3}.*$/s;
+const tidy = (text: string) => text.replace(/^\s*-\s*/, "").replace(STUCK, "$1").trim();   // modellen inleder ibland med ett talstreck
 let ready: Promise<TextGenerator> | undefined;
 let stopper: InterruptableStoppingCriteria | undefined;   // avbryter den översättning som pågår
 
@@ -46,10 +48,14 @@ onmessage = async ({ data: { id, text, cores, interrupt } }: MessageEvent<Transl
     let sofar = "";
     const streamer = new TextStreamer(translator.tokenizer, {
       skip_prompt: true, skip_special_tokens: true,
-      callback_function: part => { sofar += part; postMessage({ id, partial: tidy(sofar) }); },
+      callback_function: part => {
+        sofar += part;
+        postMessage({ id, partial: tidy(sofar) });
+        if (STUCK.test(sofar)) stopping_criteria.interrupt();
+      },
     });
-    const chat = [{ role: "system", content: "Translate to English." }, { role: "user", content: text }];
     const stopping_criteria = stopper = new InterruptableStoppingCriteria();
+    const chat = [{ role: "system", content: "Translate to English." }, { role: "user", content: text }];
     const [answer] = await translator(chat, { max_new_tokens: 120, do_sample: false, streamer, stopping_criteria });
     postMessage({ id, english: tidy(answer.generated_text.at(-1)!.content) });
   } catch (e) { postMessage({ id, error: errorText(e) }); }

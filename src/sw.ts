@@ -1,6 +1,6 @@
 // Sparar själva appen på enheten så att den startar utan nät. Modellerna sparas för sig, i modeller.ts.
 const worker = self as unknown as ServiceWorkerGlobalScope;
-const CACHE = "mangahjalpen-app-0.28.0";   // samma versionsnummer som längst ned i public/index.html
+const CACHE = "mangahjalpen-app-0.28.1";   // samma versionsnummer som längst ned i public/index.html
 const FILES = [
   "./", "index.html", "stil.css", "skin-black.css", "skin-bokhylla.css", "skin-veckotidning.css",
   "manifest.webmanifest", "ikon-180.png", "ikon-mork.png",
@@ -9,7 +9,7 @@ const FILES = [
   ...["arbetare", "bocker", "forbered", "forvag", "karnor", "modeller", "sida"].map(name => `services/${name}.js`),
   ...["las", "ord", "oversatt"].map(name => `workers/${name}.js`),
   ...["arord", "grammatik", "kana", "kanjilasning", "ordanalys", "ordbok", "oversattkoll", "pauser"].map(name => `language/${name}.js`),
-  ...["ordning", "spalter"].map(name => `layout/${name}.js`),
+  ...["delar", "ordning", "spalter"].map(name => `layout/${name}.js`),
   ...["adress", "dom", "fel", "rader"].map(name => `utils/${name}.js`),
   "typsnitt/dela.woff2", "typsnitt/reggae.woff2", "typsnitt/shippori.woff2", "typsnitt/zen-500.woff2", "typsnitt/zen-900.woff2",
   "models/bubblor.onnx", "models/tecken.txt", "models/ordbok/ord.tsv.gz", "models/ordbok/kanji.tsv.gz", "models/streck.tsv.gz",

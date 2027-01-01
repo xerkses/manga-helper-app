@@ -220,7 +220,16 @@ function splitApart<B extends Box>(boxes: B[], start: (box: B) => number, size: 
 
 // Hur stor del av två rutor som är gemensam, 0 till 1
 export function overlap(a: Box, b: Box) {
+  const both = sharedArea(a, b);
+  return both / (area(a) + area(b) - both);
+}
+const area = (b: Box) => b.w * b.h;
+function sharedArea(a: Box, b: Box) {
   const w = Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x), h = Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y);
-  if (w <= 0 || h <= 0) return 0;
-  return w * h / (a.w * a.h + b.w * b.h - w * h);
+  return Math.max(0, w) * Math.max(0, h);
+}
+// Ligger rutan runt minst två andra bubblor? Då är den en dubblett. Små rutor räknas inte, för de kan vara furigana.
+export function surroundsOthers(box: Box, all: Box[]) {
+  const inside = all.filter(b => b !== box && sharedArea(box, b) > .7 * area(b));
+  return inside.length >= 2 && inside.reduce((sum, b) => sum + area(b), 0) > .3 * area(box);
 }

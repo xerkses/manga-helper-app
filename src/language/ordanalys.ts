@@ -33,7 +33,7 @@ export function splitText(text: string, tokenizer: Tokenizer): AppToken[] {
     if (!part) return [];
     if (SLANG[part]) return [{ ...makeToken(part, SLANG[part], "形容詞", "自立"), slang: true }];
     if (i % 2) return [makeToken(part, part, part === "やつ" ? "名詞" : "感動詞", "一般")];
-    return tokenizer.tokenize(part).flatMap(splitSugiyo).map(useNihon);
+    return tokenizer.tokenize(part).flatMap(splitSugiyo).flatMap(splitDays).map(useNihon);
   });
 }
 // 甘すぎよ är すぎ + よ, inte en uppmaning
@@ -43,6 +43,12 @@ function splitSugiyo(t: Token): Token[] {
     { ...t, surface_form: "すぎ", reading: "スギ", conjugated_form: "連用形" },
     { ...makeToken("よ", "よ", "助詞", "終助詞"), reading: "ヨ" },
   ];
+}
+
+// 五日間 delas i 五 + 日間. Som 五 + 日 + 間 går 五日 att slå upp, med rätt läsning.
+function splitDays(t: Token): Token[] {
+  if (t.surface_form !== "日間") return [t];
+  return [{ ...t, surface_form: "日", basic_form: "日", reading: "ニチ" }, { ...t, surface_form: "間", basic_form: "間", reading: "カン" }];
 }
 
 // Kuromoji läser 日本 som にっぽん, men にほん är det vanliga
@@ -134,9 +140,16 @@ function addEntry(word: Word, entry: Entry) {
 
 function explainCompound(tokens: Token[], found: Dictionary) {
   const word = emptyWord(tokens, KINDS["名詞"]);
-  const reading = tokens.map(t => t.reading ?? "").join("");
-  const entry = lookUp({ surface_form: word.text, basic_form: "*", reading, pos: "名詞" }, found);
+  // Kuromoji läser siffran för sig, så 一人 blir いちにん. Ordlistan vet att det heter ひとり.
+  const isCount = tokens[0].pos_detail_1 === "数", reading = tokens.map(t => t.reading ?? "").join("");
+  // 五分 är oftast fem minuter, men ordlistans vanligaste 五分 är ”hälften”
+  const minutes = isCount && found.get(word.text)?.find(e => /\bminutes?\b/.test(e.senses[0].text));
+  const entry = minutes || lookUp({ surface_form: word.text, basic_form: "*", reading, pos: "名詞" }, found);
   if (entry) addEntry(word, entry);
+  if (entry && isCount) {
+    word.reading = hiragana(entry.kana[0]);
+    word.ruby = ruby(word.text, entry.kana[0]);
+  }
   word.kind = KINDS["名詞"];
   return word;
 }

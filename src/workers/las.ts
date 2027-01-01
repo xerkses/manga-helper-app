@@ -2,7 +2,9 @@
 import * as ort from "../vendor/ort.wasm.min.mjs";
 import { setCores } from "../services/karnor.ts";
 import { OCR_FILES, stored } from "../services/modeller.ts";
-import { overlap, readingOrder } from "../layout/ordning.ts";
+import { type Columns, countColumns, findColumns, middleGap } from "../layout/delar.ts";
+import { isJapanese } from "../language/kana.ts";
+import { overlap, readingOrder, surroundsOthers } from "../layout/ordning.ts";
 import type { Box, ReadBubble, ReadJob } from "../types/types.ts";
 import { appUrl } from "../utils/adress.ts";
 import { errorText } from "../utils/fel.ts";
@@ -55,7 +57,7 @@ async function findBoxes(bitmap: ImageBitmap, finder: ort.InferenceSession, leas
   // Behåll den säkraste rutan när flera ligger på samma text
   const keep: Box[] = [];
   for (const b of found.sort((a, b) => b.score - a.score)) if (keep.every(k => overlap(k, b) < .35)) keep.push(b);
-  return keep;
+  return keep.filter(b => !surroundsOthers(b, keep));
 }
 
 // Sidan i gråskala och lagom storlek, så att läsordningen kan utgå från serierutorna
@@ -67,15 +69,41 @@ function inOrder(bitmap: ImageBitmap, boxes: Box[]) {
   return readingOrder(small, { gray, w, h }).map(b => b.box);
 }
 
-async function readText(bitmap: ImageBitmap, b: Box, m: Reader, margin: number) {
+async function readBubble(bitmap: ImageBitmap, b: Box, m: Reader, margin: number) {
   const pad = Math.max(4, margin * Math.min(b.w, b.h));
-  const x = Math.max(0, b.x - pad), y = Math.max(0, b.y - pad);
-  const w = Math.min(bitmap.width, b.x + b.w + pad) - x, h = Math.min(bitmap.height, b.y + b.h + pad) - y;
+  const x = Math.floor(Math.max(0, b.x - pad)), y = Math.floor(Math.max(0, b.y - pad));
+  const w = Math.floor(Math.min(bitmap.width, b.x + b.w + pad) - x), h = Math.floor(Math.min(bitmap.height, b.y + b.h + pad) - y);
+  const box = { x, y, w, h }, whole = await readText(bitmap, box, m);
+  if (whole.sureness > SURE) return whole.text;
+
+  const px = pixels(bitmap, x, y, w, h, w, h), gray = Uint8Array.from({ length: w * h }, (_, i) => brightness(px, i));
+  const columns = findColumns({ gray, w, h });
+  return columns ? (await readHalves(bitmap, box, 0, w, columns, whole, m)).text : whole.text;
+}
+
+// Är modellen osäker läses höger och vänster halva för sig, och de delas vidare på samma sätt. Det säkraste behålls.
+async function readHalves(bitmap: ImageBitmap, box: Box, from: number, to: number, columns: Columns, whole: Reading, m: Reader): Promise<Reading> {
+  const gap = middleGap(columns, from, to);
+  const isSure = whole.sureness > SURE && countColumns(columns, from, to) <= 4;   // vid fler spalter kan modellen hoppa över några
+  if (isSure || !gap) return whole;
+  const read = async (from: number, to: number) => {
+    const left = Math.max(0, from - 2), right = Math.min(box.w, to + 2);
+    return readHalves(bitmap, box, from, to, columns, await readText(bitmap, { ...box, x: box.x + left, w: right - left }, m), m);
+  };
+  const right = await read(gap, to), left = await read(from, gap);
+  const length = right.length + left.length, sureness = (right.sureness * right.length + left.sureness * left.length) / (length || 1);
+  return sureness > whole.sureness ? { text: right.text + left.text, sureness, length } : whole;
+}
+
+const SURE = .9;   // rätt lästa bubblor ligger oftast på .95 och uppåt
+interface Reading { text: string; sureness: number; length: number }   // sureness är medelvärdet för tecknen, 0 till 1
+async function readText(bitmap: ImageBitmap, { x, y, w, h }: Box, m: Reader): Promise<Reading> {
   const px = pixels(bitmap, x, y, w, h, 224, 224), S = 224 * 224, input = new Float32Array(3 * S);
   for (let i = 0; i < S; i++) input[i] = input[S + i] = input[2 * S + i] = brightness(px, i) / 127.5 - 1;
   const hidden = Object.values(await m.encode.run({ pixel_values: new ort.Tensor("float32", input, [1, 3, 224, 224]) }))[0];
   const START = 2, END = 3, ids = [START];
-  while (ids.length < 120) {
+  let sureness = 0;
+  while (ids.length < 120 && !isStuck(ids)) {
     const input_ids = new ort.Tensor("int64", BigInt64Array.from(ids, BigInt), [1, ids.length]);
     const { data, dims } = Object.values(await m.decode.run({ input_ids, encoder_hidden_states: hidden }))[0];
     const n = dims[2], from = data.length - n;
@@ -83,9 +111,23 @@ async function readText(bitmap: ImageBitmap, b: Box, m: Reader, margin: number) 
     for (let i = 1; i < n; i++) if (data[from + i] > data[from + best]) best = i;
     if (best === END) break;
     ids.push(best);
+    sureness += chance(data.subarray(from), best);
   }
   // De första tecknen i listan är styrtecken, till exempel [CLS]
-  return ids.slice(1).map(i => m.chars[i] ?? "").filter(c => !/^\[.+\]$/.test(c)).join("").replace(/##/g, "");
+  const text = ids.slice(1).map(i => m.chars[i] ?? "").filter(c => !/^\[.+\]$/.test(c)).join("").replace(/##/g, "").replace(/\.{4,}/g, "...");
+  const length = Math.max(1, ids.length - 1);
+  // Upprepade bokstäver är ingen text, och bara punkter är osäkert: då kan modellen ha missat resten
+  if (isStuck(ids) && isLetter(text.slice(-1))) return { text: "", sureness: 0, length };
+  return isJapanese(text) ? { text, sureness: sureness / length, length } : { text, sureness: 0, length: 0 };
+}
+// Samma tecken tio gånger i rad, oftast punkter. Modellen slutar inte själv.
+const isLetter = (char: string) => isJapanese(char) && !/[ー・]/.test(char);
+const isStuck = (ids: number[]) => ids.length > 10 && ids.slice(-10).every(id => id === ids.at(-1));
+// Modellens poäng för ett tecken, omräknad till hur troligt det är (softmax)
+function chance(scores: ArrayLike<number>, i: number) {
+  let sum = 0;
+  for (let k = 0; k < scores.length; k++) sum += Math.exp(scores[k] - scores[i]);
+  return 1 / sum;
 }
 
 onmessage = async ({ data: { bitmap, attempt, cores } }: MessageEvent<ReadJob>) => {
@@ -101,9 +143,9 @@ onmessage = async ({ data: { bitmap, attempt, cores } }: MessageEvent<ReadJob>) 
     const m = await loadReader();
     for (const [i, b] of boxes.entries()) {
       postMessage({ step: `Läser bubbla ${i + 1} av ${boxes.length} …` });
-      const text = await readText(bitmap, b, m, margin);
+      const text = await readBubble(bitmap, b, m, margin);
       const box = { x: b.x / bitmap.width, y: b.y / bitmap.height, w: b.w / bitmap.width, h: b.h / bitmap.height };   // andelar av bilden
-      if (/[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]/u.test(text)) postMessage({ bubble: { text, box } satisfies ReadBubble });
+      if (isJapanese(text)) postMessage({ bubble: { text, box } satisfies ReadBubble });
     }
     postMessage({ done: true });
   } catch (e) { postMessage({ error: errorText(e) }); }
