@@ -16,7 +16,8 @@ Webbapp för mobilen som hjälper en nybörjare att läsa japansk manga: fota en
 - **Tre utseenden** att välja mellan: Bläck (förvalt), Bokhylla och Veckotidning. Alla ska ha samma funktioner.
 - Användaren ska kunna rätta texten om den lästs fel.
 - **Checka in och pusha bara när användaren ber om det.** Allt på `main` publiceras på webben inom några minuter.
-- **Större ändringar görs på en egen gren**, till exempel nya funktioner eller ett nytt utseende. Små rättningar görs direkt på `main`. Grenen läggs ihop med `main` först när användaren har provat och säger till. För att prova på telefonen läggs grenen till under `branches` i `.github/workflows/publicera.yml`. Den senast pushade grenen syns på webben. Grenen måste också vara tillåten under Settings → Environments → github-pages på GitHub.
+- **Större ändringar görs på en egen gren**, till exempel nya funktioner eller ett nytt utseende. Små rättningar görs direkt på `main`. Grenen läggs ihop med `main` först när användaren har provat och säger till. Den senast pushade grenen syns på webben.
+- **Håll listan `branches: [main, typescript]` i `.github/workflows/publicera.yml` aktuell.** Lägg till en ny gren när den skapas, och ta bort den ur listan när grenen tas bort. `main` ska alltid stå kvar. Påminn användaren om att göra samma ändring under Settings → Environments → github-pages på GitHub, för det går inte att göra härifrån.
 - **Incheckningar görs i ägarens namn:** `xerkses <5887502+xerkses@users.noreply.github.com>`, både som författare och incheckare. Skriv inga rader om AI-verktyg i meddelandet, som `Co-Authored-By` eller länkar till sessioner. Använd aldrig ägarens riktiga e-postadress, för repot är öppet för alla.
 - Repot är öppet. Lägg aldrig in användarens foton eller mangasidor, inte heller som testdata.
 - Commit-meddelanden på svenska.
@@ -38,7 +39,7 @@ Webbapp för mobilen som hjälper en nybörjare att läsa japansk manga: fota en
 - Koden är TypeScript. Enda beroendet är kompilatorn: `npm ci` installerar den.
 - `npm run check` kontrollerar typerna. `npm run build` gör appen i `dist/`. `npm start` bygger och visar den på http://localhost:8000.
 - **Bygget är bara översättning, fil för fil.** `src/workers/las.ts` blir `dist/workers/las.js`, och `public/` kopieras oförändrad till `dist/`. Ändra aldrig i `dist/`; den checkas inte in.
-- `.github/workflows/publicera.yml` bygger och publicerar på https://xerkses.github.io/manga-helper-app/. Under Settings → Pages ska källan vara **GitHub Actions**. Ett typfel stoppar publiceringen.
+- `.github/workflows/publicera.yml` bygger och publicerar på https://xerkses.github.io/manga-helper-app/. Inställningarna som behövs på GitHub står i `README.md`. Ett typfel stoppar publiceringen.
 - Repot har inga tester. Bygg och kontrollera i Chromium i mobilstorlek, även med nätet avstängt efter nedladdningen. Det säger inget säkert om minne, röst eller hemskärm på iPhone.
 
 ## Flödet

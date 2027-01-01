@@ -6,6 +6,19 @@ Appen behöver en https-adress. Prova lokalt: `npm ci` en gång, sedan `npm star
 
 Regler och arbetssätt för den som ändrar koden står i `AGENTS.md`.
 
+## Inställningar på GitHub
+
+Görs en gång, under **Settings** i repot. Det går i webbläsaren men troligen inte i GitHubs app.
+
+| Var | Inställning | Varför |
+|---|---|---|
+| **Pages** → Build and deployment → Source | **GitHub Actions** | appen måste byggas innan den kan visas. Väljs en gren här i stället slutar webbadressen att fungera |
+| **Environments** → github-pages → Deployment branches and tags | `main`, och varje gren som ska provas på telefonen | GitHub stoppar publicering från andra grenar |
+
+Publiceringen styrs av filen `publicera.yml`, som ligger i mappen `.github/workflows/`. GitHub letar alltid efter sådana filer just där. Grenen måste också stå i listan nära toppen av filen, till exempel `branches: [main, typescript]`.
+
+Det finns bara en webbadress, och den visar den av grenarna som pushades senast. Inga nycklar eller hemligheter behövs.
+
 ## Teknikval
 
 | Val | Varför |
