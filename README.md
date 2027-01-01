@@ -31,6 +31,7 @@ Det finns bara en webbadress, och den visar den av grenarna som pushades senast.
 | **GitHub Actions** publicerar | webbläsare kan inte köra TypeScript, så appen måste byggas först. Ett fel i bygget stoppar publiceringen |
 | **Tunga steg i egna arbetare (web workers), en i taget** | skärmen låser sig inte, och telefonens minne räcker bara till en modell åt gången |
 | **comic-text-detector** hittar bubblorna | tränad på serier |
+| **Bubblorna visas allt eftersom de läses** | den första syns efter en bråkdel av tiden. Orden och översättningen väntar tills hela sidan är läst, för allt ryms inte i minnet samtidigt |
 | **manga-ocr** läser texten | tränad på manga och klarar lodrät text och furigana |
 | **Egen kod för läsordningen** | hittar serierutorna även på sneda foton, utan ännu en modell att ladda ned |
 | **LFM2-350M-ENJP-MT**, krympt till 4 bitar, översätter | liten nog för mobilen och går direkt från japanska till engelska. Kvaliteten är ungefärlig |

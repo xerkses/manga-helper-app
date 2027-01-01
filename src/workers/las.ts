@@ -3,7 +3,7 @@ import * as ort from "../vendor/ort.wasm.min.mjs";
 import { setCores } from "../services/karnor.ts";
 import { OCR_FILES, stored } from "../services/modeller.ts";
 import { overlap, readingOrder } from "../layout/ordning.ts";
-import type { Box, ReadBubble, ReadJob, ReadResult } from "../types/types.ts";
+import type { Box, ReadBubble, ReadJob } from "../types/types.ts";
 import { appUrl } from "../utils/adress.ts";
 import { errorText } from "../utils/fel.ts";
 
@@ -95,16 +95,16 @@ onmessage = async ({ data: { bitmap, attempt, cores } }: MessageEvent<ReadJob>) 
     postMessage({ step: "Laddar modellerna …" });
     const finder = await session(await fetch(appUrl("models/bubblor.onnx")));
     postMessage({ step: "Letar efter bubblor …" });
-    const boxes = inOrder(bitmap, await findBoxes(bitmap, finder, least)), out: ReadBubble[] = [];
+    const boxes = inOrder(bitmap, await findBoxes(bitmap, finder, least));
     await finder.release();   // en modell åt gången i minnet
-    if (!boxes.length) return postMessage({ bubbles: [] } satisfies ReadResult);
+    if (!boxes.length) return postMessage({ done: true });
     const m = await loadReader();
     for (const [i, b] of boxes.entries()) {
       postMessage({ step: `Läser bubbla ${i + 1} av ${boxes.length} …` });
       const text = await readText(bitmap, b, m, margin);
       const box = { x: b.x / bitmap.width, y: b.y / bitmap.height, w: b.w / bitmap.width, h: b.h / bitmap.height };   // andelar av bilden
-      if (/[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]/u.test(text)) out.push({ text, box });
+      if (/[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]/u.test(text)) postMessage({ bubble: { text, box } satisfies ReadBubble });
     }
-    postMessage({ bubbles: out } satisfies ReadResult);
+    postMessage({ done: true });
   } catch (e) { postMessage({ error: errorText(e) }); }
 };

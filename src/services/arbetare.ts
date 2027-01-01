@@ -1,5 +1,5 @@
 // Startar och stoppar de tunga arbetarna. Telefonens minne räcker bara till en i taget.
-import type { TranslateJob, TranslateResult } from "../types/types.ts";
+import type { ReadBubble, TranslateJob, TranslateResult } from "../types/types.ts";
 import { coreCount } from "./karnor.ts";
 import { appUrl } from "../utils/adress.ts";
 
@@ -24,10 +24,10 @@ let job: { stop(): void } | null = null;
 export const jobRunning = () => !!job;
 export const stopJob = () => job?.stop();
 
-interface JobOptions { step: string; onStep?: (text: string) => void; transfer?: Transferable[] }
+interface JobOptions { step: string; onStep?: (text: string) => void; onBubble?: (bubble: ReadBubble) => void; transfer?: Transferable[] }
 
 // Skickar message till arbetaren i workers/ och ger dess svar. Arbetaren avslutas efteråt, så att minnet blir fritt.
-export function runJob<Result>(name: string, message: object, { step, onStep, transfer = [] }: JobOptions): Promise<Result> {
+export function runJob<Result>(name: string, message: object, { step, onStep, onBubble, transfer = [] }: JobOptions): Promise<Result> {
   stopJob();
   const worker = new Worker(workerUrl(name), { type: "module" });
   rememberStep(step);
@@ -37,6 +37,7 @@ export function runJob<Result>(name: string, message: object, { step, onStep, tr
     worker.onerror = () => { end(); fail(new Error("Arbetaren kunde inte starta")); };
     worker.onmessage = ({ data }) => {
       if (data.step) return onStep?.(data.step);
+      if (data.bubble) return onBubble?.(data.bubble);   // visas direkt, innan hela sidan är läst
       end();
       data.error ? fail(new Error(data.error)) : done(data);
     };

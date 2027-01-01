@@ -16,13 +16,14 @@ import { showSkins } from "./components/skin.ts";
 import { drag, placeBeside, removeBeside, showCanvas, slideBack, slideTo } from "./components/blad.ts";
 import { getPage, keepOnly, prepareAround } from "./services/forbered.ts";
 import { watchSwipes } from "./components/svep.ts";
-import type { Book, Bubble, KanjiMap, ReadJob, ReadResult, SavedBubble, SavedText, WordsJob, WordsResult } from "./types/types.ts";
+import type { Book, Bubble, KanjiMap, ReadBubble, ReadJob, SavedBubble, SavedText, WordsJob, WordsResult } from "./types/types.ts";
 
 let page: HTMLCanvasElement | null = null;
 let turning = false;   // sant medan en sida i PDF:en byts
 interface OpenPdf { file: File; number: number; pages: number; id?: string }   // id finns om den är sparad i bokhyllan
 let pdf: OpenPdf | null = null;   // när sidan kommer från en PDF
 let bubbles: Bubble[] = [];
+let reading = false;   // sant medan sidan läses. Ord och översättning får vänta, för de ryms inte i minnet samtidigt.
 let attempt = 0;       // hur många gånger sidan har lästs om
 let current = -1;      // vald bubbla, -1 om ingen
 let kanji: KanjiMap = {};   // förklaringar av sidans kanji
@@ -295,33 +296,47 @@ async function readPage() {
   $("err").hidden = true;
   $("status").textContent = "Startar …";
   const began = performance.now(), thisPage = page;
-  let took = "";
   if (!thisPage) return;
+  let took = "";
+  reading = true;
   try {
     await freeNeighbours();
     if (page !== thisPage) return;
     const bitmap = await createImageBitmap(thisPage);
     if (page !== thisPage) return bitmap.close();   // sidan togs bort under tiden
     const cores = coreCount(), job: ReadJob = { bitmap, attempt, cores };
-    const result = await runJob<ReadResult>("las", job, { step: "läsa sidan", transfer: [bitmap], onStep: text => { $("status").textContent = text; } });
+    const onStep = (text: string) => { $("status").textContent = text; };
+    await runJob("las", job, { step: "läsa sidan", transfer: [bitmap], onStep, onBubble: addBubble });
     took = `${secondsSince(began)} med ${cores === 1 ? "1 kärna" : cores + " kärnor"}`;
-    bubbles = result.bubbles.map(bubble => ({ ...bubble, state: "new" }));
   } catch (e) {
     if (e instanceof Stopped || page !== thisPage) return;
     console.warn(e);
+    reading = false;
+    bubbles = []; current = -1;
+    drawBubbles();
+    render();
     return showError("Läsningen misslyckades. Försök igen." + calmerHint());
   }
+  reading = false;
   if (!bubbles.length) return showError("Jag hittade ingen japansk text." + (pdf ? "" : " Prova en rakare och skarpare bild."));
   showBubbles();
   keepText();
   $("time").textContent = `Sidan lästes på ${took}.`;
-  show(0);
   await lookUpWords(bubbles);
   // Översätt den valda bubblan, men låt telefonen hinna lämna tillbaka minnet först
   setTimeout(() => {
     if (page !== thisPage || jobRunning()) return;
     if (bubbles[current]?.state === "new") translate(bubbles[current]); else warmUpTranslator();
   }, 1000);
+}
+// En bubbla som just har lästs. De andra och panelen rörs inte, så att det går att trycka på dem under tiden.
+function addBubble(bubble: ReadBubble) {
+  bubbles.push({ ...bubble, state: "new" });
+  if (bubbles.length === 1) return show(0);
+  $("page").append(bubbleButton(bubble, bubbles.length - 1));
+  if (current < 0) return;
+  $("count").textContent = countText();
+  $<HTMLButtonElement>("left").disabled = false;
 }
 // Ett nytt försök görs med andra inställningar, se las.ts
 function readAgain() {
@@ -351,19 +366,20 @@ function showBubbles() {
 }
 function drawBubbles() {
   $("page").querySelectorAll(".bub").forEach(button => button.remove());
-  bubbles.forEach(({ text, box }, i) => {
-    const button = el("button", { className: "bub", ariaLabel: `Bubbla ${i + 1}: ${text}`, ariaPressed: String(i === current), onclick: () => select(i) },
-      el("span", { textContent: String(i + 1) }));
-    const percent = (part: number) => part * 100 + "%";
-    Object.assign(button.style, { left: percent(box.x), top: percent(box.y), width: percent(box.w), height: percent(box.h) });
-    $("page").append(button);
-  });
+  $("page").append(...bubbles.map(bubbleButton));
+}
+function bubbleButton({ text, box }: ReadBubble, i: number) {
+  const button = el("button", { className: "bub", ariaLabel: `Bubbla ${i + 1}: ${text}`, ariaPressed: String(i === current), onclick: () => select(i) },
+    el("span", { textContent: String(i + 1) }));
+  const percent = (part: number) => part * 100 + "%";
+  Object.assign(button.style, { left: percent(box.x), top: percent(box.y), width: percent(box.w), height: percent(box.h) });
+  return button;
 }
 
 // Släpper texten och allt som pågår. Bilden syns tills en ny sida är på plats.
 function forgetText() {
   stopSpeaking();
-  page = null; bubbles = []; attempt = 0; current = -1; kanji = {};
+  page = null; bubbles = []; attempt = 0; current = -1; kanji = {}; reading = false;
   stopJob();
   stopTranslator();
   drawBubbles();
@@ -463,7 +479,7 @@ function correct(b: Bubble, text: string) {
 // ---- Panelen ----
 function select(i: number) {
   show(i);
-  if (bubbles[i].state === "new") translate(bubbles[i]);
+  if (bubbles[i].state === "new" && !reading) translate(bubbles[i]);
 }
 // Markerar bubblan och öppnar panelen
 function show(i: number) {
@@ -488,7 +504,7 @@ function render() {
   if (!b) return sheet.replaceChildren();
   if (b.editing && written === b && document.getElementById("edit")) return;   // rör inte texten medan den skrivs
   const scrolled = sheet.scrollTop;
-  sheet.replaceChildren(navigation(), ...(b.editing ? editor(b) : [...original(b), ...translation(b), ...wordSection(b), editButton(b)]));
+  sheet.replaceChildren(navigation(), ...(b.editing ? editor(b) : [...original(b), ...translation(b), ...wordSection(b), ...(reading ? [] : [editButton(b)])]));
   sheet.scrollTop = scrolled;
 }
 type ButtonProps = Partial<HTMLButtonElement>;
@@ -496,11 +512,12 @@ const button = (text: string, onclick: () => void, props: ButtonProps = {}) => e
 const iconButton = (name: string, label: string, onclick: () => void, props: ButtonProps = {}) => el("button", { ariaLabel: label, onclick, ...props }, icon(name));
 const row = (...children: (Node | string)[]) => el("div", { className: "row" }, ...children);
 
+const countText = () => `${current + 1} av ${bubbles.length}`;
 // Nästa bubbla är åt vänster, för man läser från höger till vänster
 function navigation() {
   return el("div", { id: "nav" },
-    iconButton("left", "Nästa bubbla", () => select(current + 1), { disabled: current === bubbles.length - 1 }),
-    el("b", { textContent: `${current + 1} av ${bubbles.length}` }),
+    iconButton("left", "Nästa bubbla", () => select(current + 1), { id: "left", disabled: current === bubbles.length - 1 }),
+    el("b", { id: "count", textContent: countText() }),
     iconButton("right", "Förra bubblan", () => select(current - 1), { disabled: current === 0 }),
     iconButton("close", "Stäng", () => { stopSpeaking(); current = -1; drawBubbles(); render(); }));
 }
@@ -526,6 +543,7 @@ function translation(b: Bubble) {
   return b.english ? [english(b.english), status] : [status];
 }
 function wordSection(b: Bubble) {
+  if (reading) return [el("p", { textContent: "Orden och översättningen kommer när hela sidan är läst." })];
   const title = el("h2", { textContent: "Ord för ord" });
   if (b.wordsError) return [title, el("p", { textContent: "Orden kunde inte slås upp." }), row(button("Försök igen", () => redoWords(b)))];
   if (!b.words) return [title, el("p", { textContent: "Slår upp orden …" })];
