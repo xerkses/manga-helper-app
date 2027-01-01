@@ -11,6 +11,7 @@
 </head><body>
 
 <main id="start">
+<div id="startbar"><button id="opensettings" class="plain" aria-label="Inställningar"><svg class="icon" aria-hidden="true"><use href="#i-gear"/></svg></button></div>
 <header id="hero">
 <h1 aria-label="Mangahjälpen"><span data-text="Manga">Manga</span><span data-text="hjälpen">hjälpen</span></h1>
 <svg class="weekly" viewBox="0 0 100 200" aria-hidden="true"><path d="M68 69V68L78 64L78 19L49 14L46 57L33 75L32 74L35 54L34 7H49L49 12L93 6L89 75ZM18 31 7 7 8 6 31 20ZM49 45V34L58 35L58 30L51 31V21L57 22L56 18H70L69 25L76 26V27L69 28L68 37L77 38V39ZM40 90 28 78H21L13 94L6 78L17 76L16 48L5 42V41L32 34L29 75L42 78L95 75L92 92ZM66 65 66 62 51 68 50 46H61L60 48L75 43L74 65ZM65 53 60 50 59 58 66 59Z"/><path transform="translate(0 100)" d="M55 72 54 47 38 50 36 93H24L23 53L5 57V40L23 42L22 20L9 23V7L53 11V13L24 19H39L38 44L54 45L54 19H68L66 72ZM55 85V84L74 79L74 8L92 7L86 94Z"/></svg>
@@ -48,23 +49,14 @@
 </div>
 </div>
 
-<details id="settings"><summary>Inställningar</summary>
-<fieldset id="skins"><legend>Utseende</legend></fieldset>
-<div id="books" hidden><h2>Bokhyllan</h2><p><span id="booksize"></span>. Kopiorna finns bara i den här appen på telefonen.</p><button id="removebooks">Ta bort alla böcker</button></div>
-<h2>Modellerna</h2><p>Behövs för att läsa och översätta utan nät.</p><button id="remove">Ta bort modellerna</button>
-<fieldset id="speeds"><legend>Hastighet</legend><p>Lugn är säkrast. Snabb tar mer av telefonen. Prova vad din klarar. Tiden står i menyn (•••) på en sida som nyss har lästs.</p></fieldset>
-<label class="speed"><input type="checkbox" id="ahead">Läs nästa sida i förväg</label>
-<p>Medan du läser översätts hela sidan, och sedan läses nästa sida i boken. Det drar mer batteri.</p>
-<small id="restart" hidden>Läget Snabb börjar gälla när du har stängt appen helt och öppnat den igen.</small>
-<small class="src">Foton sparas aldrig. Ordförklaringarna bygger på JMdict och KANJIDIC2 från <a href="https://www.edrdg.org/">EDRDG</a>, licens CC BY-SA 4.0. Streckordningen kommer från <a href="https://kanjivg.tagaini.net/">KanjiVG</a> av Ulrich Apel, licens CC BY-SA 3.0.</small>
-</details>
-<small id="version">Version 0.28.1</small>
+<small id="version">Version 0.29.0</small>
 </main>
 
 <main id="read" hidden>
 <div id="bar">
 <button id="clear" class="plain" aria-label="Ta bort sidan"><svg class="icon" aria-hidden="true"><use href="#i-back"/></svg></button>
 <div id="where"><button id="place" class="plain"><span id="placetext"></span><svg class="icon" aria-hidden="true"><use href="#i-down"/></svg></button><small id="status" role="status"></small></div>
+<button id="readsettings" class="plain" aria-label="Inställningar"><svg class="icon" aria-hidden="true"><use href="#i-gear"/></svg></button>
 <button id="more" class="plain" aria-label="Meny"><svg class="icon" aria-hidden="true"><use href="#i-more"/></svg></button>
 </div>
 <div id="err" role="alert" hidden><p></p><button id="again">Försök igen</button></div>
@@ -100,6 +92,25 @@
 <button value="">Stäng</button>
 <small id="time"></small>
 </form></dialog>
+<!-- Öppnas med kugghjulet på startsidan och i läsaren -->
+<dialog id="settings" aria-labelledby="settingstitle">
+<div class="top"><h2 id="settingstitle">Inställningar</h2><button id="closesettings" class="plain" aria-label="Stäng"><svg class="icon" aria-hidden="true"><use href="#i-close"/></svg></button></div>
+<fieldset id="skins"><legend>Utseende</legend></fieldset>
+<fieldset><legend>Översättningen till engelska</legend>
+<label class="option"><input type="radio" name="english" id="englishbelow">Under den japanska texten</label>
+<label class="option"><input type="radio" name="english" id="englishabove">Överst</label>
+</fieldset>
+<fieldset id="speeds"><legend>Hastighet</legend><p>Lugn är säkrast. Snabb tar mer av telefonen. Prova vad din klarar. Tiden står i menyn (•••) på en sida som nyss har lästs.</p></fieldset>
+<label class="option"><input type="checkbox" id="ahead">Läs nästa sida i förväg</label>
+<p>Medan du läser översätts hela sidan, och sedan läses nästa sida i boken. Det drar mer batteri.</p>
+<small id="restart" hidden>Läget Snabb börjar gälla när du har stängt appen helt och öppnat den igen.</small>
+<div id="storage">
+<div id="books" hidden><h2>Bokhyllan</h2><p><span id="booksize"></span>. Kopiorna finns bara i den här appen på telefonen.</p><button id="removebooks">Ta bort alla böcker</button></div>
+<h2>Modellerna</h2><p>Behövs för att läsa och översätta utan nät.</p><button id="remove">Ta bort modellerna</button>
+</div>
+<p id="storagehint">Böcker och modeller tar du bort under Inställningar på startsidan.</p>
+<small class="src">Foton sparas aldrig. Ordförklaringarna bygger på JMdict och KANJIDIC2 från <a href="https://www.edrdg.org/">EDRDG</a>, licens CC BY-SA 4.0. Streckordningen kommer från <a href="https://kanjivg.tagaini.net/">KanjiVG</a> av Ulrich Apel, licens CC BY-SA 3.0.</small>
+</dialog>
 <dialog id="ask"></dialog>
 <dialog id="big" aria-label="Tecknet i stor storlek"></dialog>
 <!-- Ikonerna på knapparna. Används med <use> här och med icon() i src/utils/dom.ts. -->
@@ -109,6 +120,7 @@
 <symbol id="i-right" viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></symbol>
 <symbol id="i-down" viewBox="0 0 24 24"><path d="M5 9l7 7 7-7"/></symbol>
 <symbol id="i-more" viewBox="0 0 24 24"><path d="M5 12h.01M12 12h.01M19 12h.01" stroke-width="4"/></symbol>
+<symbol id="i-gear" viewBox="0 0 24 24"><path stroke-width="2" d="M10.2 5.3L10.4 2.5L13.6 2.5L13.8 5.3L15.4 6L17.5 4.2L19.8 6.5L18 8.6L18.7 10.2L21.5 10.4L21.5 13.6L18.7 13.8L18 15.4L19.8 17.5L17.5 19.8L15.4 18L13.8 18.7L13.6 21.5L10.4 21.5L10.2 18.7L8.6 18L6.5 19.8L4.2 17.5L6 15.4L5.3 13.8L2.5 13.6L2.5 10.4L5.3 10.2L6 8.6L4.2 6.5L6.5 4.2L8.6 6Z"/><circle cx="12" cy="12" r="3" stroke-width="2"/></symbol>
 <symbol id="i-close" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
 <symbol id="i-scan" viewBox="0 0 24 24"><path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3M8 9.5h8M8 14.5h5"/></symbol>
 <symbol id="i-again" viewBox="0 0 24 24"><path d="M19.5 12a7.5 7.5 0 1 1-2.2-5.3L20 9.5M20 4v5.5h-5.5"/></symbol>

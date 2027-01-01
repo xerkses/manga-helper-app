@@ -66,6 +66,7 @@ Det finns bara en webbadress, och den visar den av grenarna som pushades senast.
 | `fart.ts` | val av hastighet och läsning i förväg under Inställningar |
 | `fraga.ts` | en fråga med knappar, till exempel innan en bok tas bort |
 | `hylla.ts` | visar bokhyllan på startsidan |
+| `installningar.ts` | rutan med inställningarna, och valet av var engelskan visas |
 | `ordkort.ts` | bygger det som visas om varje ord: färger, teckenrutor, betydelser, kanji |
 | `rost.ts` | läser upp med telefonens egen röst |
 | `skin.ts` | byter utseende och minns valet |

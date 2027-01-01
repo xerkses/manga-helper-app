@@ -13,6 +13,7 @@ import { legend, sentence, wordList } from "./components/ordkort.ts";
 import { listenButton, stopSpeaking } from "./components/rost.ts";
 import { grayArea, loadPhoto, makeCover } from "./services/sida.ts";
 import { showAheadChoice, showSpeeds } from "./components/fart.ts";
+import { closeSettings, englishFirst, openSettings, showEnglishChoice } from "./components/installningar.ts";
 import { showSkins } from "./components/skin.ts";
 import { drag, placeBeside, removeBeside, showCanvas, slideBack, slideTo } from "./components/blad.ts";
 import { getPage, keepOnly, prepareAround } from "./services/forbered.ts";
@@ -36,11 +37,19 @@ let wordsReady: Promise<void> = Promise.resolve();   // klart när orden är upp
 
 function note(text: string) { $("note").textContent = text; $("note").hidden = !text; }
 
+$("opensettings").onclick = () => openSettings(false);
+$("readsettings").onclick = () => openSettings(true);
+
 // ---- Start och nedladdning ----
 async function start() {
   showSkins();
   showSpeeds();
-  showAheadChoice();
+  showAheadChoice(on => {
+    if (on) return void workAhead();
+    stopAhead();
+    if (pdf && !reading) prepareNeighbours(pdf);   // de släpptes om nästa sida höll på att läsas
+  });
+  showEnglishChoice(render);
   await refreshLibrary();
   const crashed = takeCrashedStep();
   if (crashed) note(`Appen stängdes förra gången under steget ”${crashed}”. Troligen tog telefonens minne slut.`
@@ -98,7 +107,7 @@ const appSaved = () => Promise.race([
   navigator.serviceWorker ? navigator.serviceWorker.ready.then(() => true) : false,
   new Promise<boolean>(done => setTimeout(done, 20000, false)),
 ]);
-$("remove").onclick = async () => { stopTranslator(); await removeModels(); await showSetup(); };
+$("remove").onclick = async () => { closeSettings(); stopTranslator(); await removeModels(); await showSetup(); };
 
 // ---- Bokhyllan ----
 async function refreshLibrary() {
@@ -119,6 +128,7 @@ async function bookMenu(book: Book) {
   await refreshLibrary();
 }
 $("removebooks").onclick = async () => {
+  closeSettings();
   const text = "Kopiorna i appen tas bort, med sparad text och vilken sida du var på. Originalen i Filer påverkas inte.";
   if (await ask("Ta bort alla böcker?", text, { keep: "Behåll böckerna", remove: "Ta bort alla" }) !== "remove") return;
   await removeAllBooks().catch(() => note("Böckerna gick inte att ta bort. Försök igen."));
@@ -635,7 +645,8 @@ function render() {
   const scrolled = sheet.scrollTop;
   const rest = el("div", { className: "rest" }, ...wordSection(b));   // visas när panelen är hög
   if (b.edited) rest.append(el("small", { textContent: "Texten är rättad av dig." }));
-  sheet.replaceChildren(grip(closePanel), ...(b.editing ? editor(b) : [...original(b), ...translation(b), rest]));
+  const texts = englishFirst() ? [...translation(b), ...original(b)] : [...original(b), ...translation(b)];
+  sheet.replaceChildren(grip(closePanel), ...(b.editing ? editor(b) : [...texts, rest]));
   sheet.scrollTop = scrolled;
 }
 type ButtonProps = Partial<HTMLButtonElement>;
