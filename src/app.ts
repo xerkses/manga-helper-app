@@ -299,14 +299,13 @@ function showTools() {
   const hasText = !!bubbles.length, isChosen = current >= 0, number = pdf?.number ?? 1;
   const disable = (id: string, disabled: boolean) => { $<HTMLButtonElement>(id).disabled = disabled; };
   $("tools").hidden = !page && !pdf || !pdf && !hasText;
-  $("turn").hidden = isChosen;
   $("nav").hidden = !isChosen;
   $("next").hidden = $("previous").hidden = !pdf;
   disable("next", waiting || number === pdf?.pages);
   disable("previous", waiting || number === 1);
-  $("readpdf").hidden = !pdf || hasText;
+  $("readpdf").hidden = !pdf || hasText || isChosen;
   disable("readpdf", waiting || reading || !$("err").hidden);
-  $("begin").hidden = !hasText;
+  $("begin").hidden = !hasText || isChosen;
   $("begin").textContent = `Visa bubbla ${latest + 1}`;
   $("count").textContent = `${current + 1} av ${bubbles.length}`;
   disable("left", current === bubbles.length - 1);

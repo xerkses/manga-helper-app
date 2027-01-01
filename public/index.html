@@ -49,7 +49,7 @@
 </div>
 </div>
 
-<small id="version">Version 0.29.2</small>
+<small id="version">Version 0.30.0</small>
 </main>
 
 <main id="read" hidden>
@@ -65,20 +65,18 @@
 
 <section id="sheet" aria-label="Översättning" hidden></section>
 
-<!-- Raden längst ned: bläddra i boken, eller gå mellan bubblorna när en är vald -->
-<div id="tools" hidden>
-<div id="turn">
-<button id="next" aria-label="Nästa sida"><svg class="icon" aria-hidden="true"><use href="#i-left"/></svg></button>
+<!-- Raden längst ned. Ytterst byter man sida. I mitten läser man sidan, eller går mellan bubblorna när en är vald. -->
+<div id="tools" hidden><div class="tools">
+<button id="next" class="page" aria-label="Nästa sida"><svg class="icon" aria-hidden="true"><use href="#i-nextpage"/></svg></button>
 <button id="readpdf" class="main"><svg class="icon" aria-hidden="true"><use href="#i-scan"/></svg>Läs sidan</button>
 <button id="begin" class="main"></button>
-<button id="previous" aria-label="Förra sidan"><svg class="icon" aria-hidden="true"><use href="#i-right"/></svg></button>
-</div>
 <div id="nav" hidden>
 <button id="left" aria-label="Nästa bubbla"><svg class="icon" aria-hidden="true"><use href="#i-left"/></svg></button>
 <b id="count"></b>
 <button id="right" aria-label="Förra bubblan"><svg class="icon" aria-hidden="true"><use href="#i-right"/></svg></button>
 </div>
-</div>
+<button id="previous" class="page" aria-label="Förra sidan"><svg class="icon" aria-hidden="true"><use href="#i-previouspage"/></svg></button>
+</div></div>
 
 <dialog id="goto" aria-label="Gå till en sida"><form method="dialog">
 <input type="range" id="slider" dir="rtl" min="1" aria-label="Bläddra i boken">
@@ -118,6 +116,8 @@
 <symbol id="i-back" viewBox="0 0 24 24"><path d="M20 12H5M11 5l-7 7 7 7"/></symbol>
 <symbol id="i-left" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></symbol>
 <symbol id="i-right" viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></symbol>
+<symbol id="i-nextpage" viewBox="0 0 24 24"><path d="M12 5l-7 7 7 7M19 5l-7 7 7 7"/></symbol>
+<symbol id="i-previouspage" viewBox="0 0 24 24"><path d="M5 5l7 7-7 7M12 5l7 7-7 7"/></symbol>
 <symbol id="i-down" viewBox="0 0 24 24"><path d="M5 9l7 7 7-7"/></symbol>
 <symbol id="i-more" viewBox="0 0 24 24"><path d="M5 12h.01M12 12h.01M19 12h.01" stroke-width="4"/></symbol>
 <symbol id="i-gear" viewBox="0 0 24 24"><path stroke-width="2" d="M10.2 5.3L10.4 2.5L13.6 2.5L13.8 5.3L15.4 6L17.5 4.2L19.8 6.5L18 8.6L18.7 10.2L21.5 10.4L21.5 13.6L18.7 13.8L18 15.4L19.8 17.5L17.5 19.8L15.4 18L13.8 18.7L13.6 21.5L10.4 21.5L10.2 18.7L8.6 18L6.5 19.8L4.2 17.5L6 15.4L5.3 13.8L2.5 13.6L2.5 10.4L5.3 10.2L6 8.6L4.2 6.5L6.5 4.2L8.6 6Z"/><circle cx="12" cy="12" r="3" stroke-width="2"/></symbol>
