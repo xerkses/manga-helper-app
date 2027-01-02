@@ -19,14 +19,15 @@ export function setReadsAhead(on: boolean) {
 }
 
 // isWanted blir falsk när användaren har gjort något annat under tiden. Ger texten om sidan blev läst.
-export async function readInAdvance(file: File, id: string, number: number, wordsVersion: number, isWanted: () => boolean): Promise<SavedText | undefined> {
+export async function readInAdvance(file: File, id: string, number: number, wordsVersion: number, isWanted: () => boolean, onStep: (text: string) => void): Promise<SavedText | undefined> {
   const { canvas } = await getPage(file, number);
   if (!isWanted()) return;
   const bitmap = await createImageBitmap(canvas);
   if (!isWanted()) { bitmap.close(); return; }
   const bubbles: ReadBubble[] = [], job: ReadJob = { bitmap, attempt: 0, cores: coreCount() };
-  await runJob("las", job, { step: AHEAD_STEP, transfer: [bitmap], onBubble: bubble => bubbles.push(bubble) });
+  await runJob("las", job, { step: AHEAD_STEP, transfer: [bitmap], onStep, onBubble: bubble => bubbles.push(bubble) });
   if (!isWanted() || !bubbles.length) return;
+  onStep("Slår upp orden");
   const words: WordsJob = { texts: bubbles.map(b => b.text), columns: bubbles.map(b => columnLengths(grayArea(canvas, b.box))) };
   const result = await runJob<WordsResult>("ord", words, { step: AHEAD_STEP });
   if (!isWanted()) return;
@@ -38,9 +39,10 @@ export async function readInAdvance(file: File, id: string, number: number, word
 
 // Översätter sidans repliker i tur och ordning. Var och en sparas direkt, så att inget går förlorat om man bläddrar under tiden.
 export const isTranslated = (text: SavedText) => text.bubbles.every(b => b.state === "done" || !isJapanese(b.text));
-export async function translateInAdvance(id: string, number: number, text: SavedText, isWanted: () => boolean) {
-  for (const b of text.bubbles) {
+export async function translateInAdvance(id: string, number: number, text: SavedText, isWanted: () => boolean, onStep: (text: string) => void) {
+  for (const [i, b] of text.bubbles.entries()) {
     if (b.state === "done" || !isJapanese(b.text)) continue;
+    onStep(`Översätter ${i + 1} av ${text.bubbles.length} bubblor`);
     const { english, unsure } = await translateBubble(b, isWanted);
     if (!isWanted()) return;
     Object.assign(b, { english, unsure, state: "done" });

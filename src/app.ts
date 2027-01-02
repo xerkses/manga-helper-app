@@ -149,8 +149,8 @@ async function addPdf(file: File) {
   if (answer === "save" && pdf?.file === file) await keepPdf(name, pdf, page!);
 }
 async function keepPdf(name: string, mine: OpenPdf, firstPage: HTMLCanvasElement) {
-  const id = crypto.randomUUID(), status = $("status").textContent;
-  $("status").textContent = "Sparar i bokhyllan …";
+  const id = crypto.randomUUID();
+  showWork("Sparar i bokhyllan");
   try {
     await saveBook({ id, name, size: mine.file.size, cover: makeCover(firstPage), number: 1, pages: mine.pages, opened: Date.now() }, mine.file);
     mine.id = id;
@@ -159,10 +159,10 @@ async function keepPdf(name: string, mine: OpenPdf, firstPage: HTMLCanvasElement
   } catch (e) {
     console.warn(e);
     note("Boken gick inte att spara. Det kan vara ont om plats på telefonen.");
-    if (pdf === mine) $("status").textContent = "Boken gick inte att spara, men du kan läsa den nu.";
+    if (pdf === mine) setStatus("Boken gick inte att spara, men du kan läsa den nu.");
     return;
   }
-  if (pdf === mine && $("status").textContent === "Sparar i bokhyllan …") $("status").textContent = status;
+  if (pdf === mine && $("status").textContent === "Sparar i bokhyllan") showWork("");
   if (!pdf) await refreshLibrary();   // man hann stänga boken
 }
 const rememberPlace = ({ id, number, pages }: OpenPdf & { id: string }) => updateBook(id, { number, pages, opened: Date.now() }).catch(console.warn);
@@ -209,13 +209,13 @@ async function turnTo(number: number) {
   const mine = pdf, side = number > pdf.number ? "next" : "previous", turned = number !== pdf.number;
   const readDirectly = number === nextInTurn;   // appen var på väg dit, så användaren ska inte behöva trycka på Läs sidan
   forgetText();
-  $("status").textContent = "Svep till sidan du vill läsa.";
+  setStatus("Svep till sidan du vill läsa.");
   // En förberedd sida visas direkt. Visa bara att man måste vänta om det tar tid, annars blinkar det.
   let text: SavedText | undefined;   // det som redan är läst på sidan
   let back: Promise<void> | null = null;   // klart när en halvdragen sida har glidit tillbaka
   const showWaiting = () => {
     if (pdf !== mine) return;
-    $("status").textContent = "Öppnar sidan …";
+    setStatus("Öppnar sidan …");
     waiting = true;
     showTools();
     if (turned) back = slideBack();
@@ -241,7 +241,7 @@ async function turnTo(number: number) {
     return note(pdfError(e));
   }
   turning = waiting = false;
-  $("status").textContent = "Svep till sidan du vill läsa.";
+  setStatus("Svep till sidan du vill läsa.");
   if (text) showSavedText(text);
   if (mine.id) rememberPlace({ ...mine, id: mine.id });
   prepareNeighbours(mine);
@@ -355,7 +355,7 @@ function freeNeighbours() {
 async function readPage() {
   stopTranslator();
   $("err").hidden = true;
-  $("status").textContent = "Startar …";
+  showWork("Förbereder läsningen");
   const began = performance.now(), thisPage = page;
   if (!thisPage) return;
   let took = "", notJapanese = false;
@@ -367,9 +367,8 @@ async function readPage() {
     const bitmap = await createImageBitmap(thisPage);
     if (page !== thisPage) return bitmap.close();   // sidan togs bort under tiden
     const cores = coreCount(), job: ReadJob = { bitmap, attempt, cores };
-    const onStep = (text: string) => { $("status").textContent = text; };
     const onBubble = (bubble: ReadBubble) => { if (page === thisPage) addBubble(bubble); };   // den sista kan komma när man just har bläddrat
-    ({ notJapanese } = await runJob<ReadResult>("las", job, { step: "läsa sidan", transfer: [bitmap], onStep, onBubble }));
+    ({ notJapanese } = await runJob<ReadResult>("las", job, { step: "läsa sidan", transfer: [bitmap], onStep: showWork, onBubble }));
     took = `${secondsSince(began)} med ${cores === 1 ? "1 kärna" : cores + " kärnor"}`;
   } catch (e) {
     if (e instanceof Stopped || page !== thisPage) return;
@@ -385,7 +384,7 @@ async function readPage() {
   if (!bubbles.length && notJapanese) return showError("Texten verkar inte vara på japanska. Appen kan bara läsa japanska.");
   if (!bubbles.length) return showError("Jag hittade ingen japansk text." + (pdf ? "" : " Prova en rakare och skarpare bild."));
   showBubbles();
-  if (notJapanese) $("status").textContent = "Det mesta är inte på japanska";
+  if (notJapanese) setStatus("Det mesta är inte på japanska");
   keepText();
   $("time").textContent = `Sidan lästes på ${took}.`;
   await lookUpWords(bubbles);
@@ -429,8 +428,8 @@ async function workAhead() {
     await pause(1000);
     if (!isWanted()) return;
     readingNext = true;
-    const text = saved ?? await readInAdvance(opened.file, opened.id, nextInTurn, WORDS_VERSION, isWanted);
-    if (text && isWanted()) await translateInAdvance(opened.id, nextInTurn, text, isWanted);
+    const text = saved ?? await readInAdvance(opened.file, opened.id, nextInTurn, WORDS_VERSION, isWanted, showNextWork);
+    if (text && isWanted()) await translateInAdvance(opened.id, nextInTurn, text, isWanted, showNextWork);
     if (!isWanted()) return;
     stopTranslator();   // sidorna bredvid behöver minnet
     if (text) $("time").textContent += " Nästa sida är klar.";
@@ -439,12 +438,13 @@ async function workAhead() {
   }
   if (!isWanted()) return;
   readingNext = false;
+  showTranslating();
   prepareNeighbours(opened);
 }
 function stopAhead() {
   ahead = null;
   nextInTurn = 0;
-  if (readingNext) { stopJob(); stopTranslator(); }
+  if (readingNext) { stopJob(); stopTranslator(); showWork(""); }
   readingNext = false;
 }
 // En bubbla som just har lästs. De andra och panelen rörs inte, så att det går att trycka på dem under tiden.
@@ -465,20 +465,36 @@ function readAgain() {
 async function warmUpTranslator() {
   const began = performance.now();
   if (translatorReady()) return;
-  try { await startTranslator(); } catch { return; }
+  showWork("Startar översättaren");
+  try { await startTranslator(); } catch { return showTranslating(); }
+  showTranslating();
   $("time").textContent += ` Översättaren startade på ${secondsSince(began)}.`;
 }
 const secondsSince = (began: number) => ((performance.now() - began) / 1000).toFixed(1).replace(".", ",") + " s";
 function showError(text: string) {
-  $("status").textContent = "";
+  setStatus("");
   $("err").querySelector("p")!.textContent = text;
   $("err").hidden = false;
   showTools();
 }
 
+// ---- Raden under sidnumret ----
+// Visar vad modellerna gör, och annars det som gäller för sidan
+let status = "";
+function setStatus(text: string) {
+  status = text;
+  showWork("");
+}
+function showWork(text: string) { $("status").textContent = text || status; }
+const showNextWork = (text: string) => showWork(text + " nästa sida");
+function showTranslating() {
+  const done = bubbles.filter(b => b.state === "done").length;
+  showWork(bubbles.some(b => b.state === "loading") ? `Översätter ${done + 1} av ${bubbles.length} bubblor` : "");
+}
+
 function showBubbles() {
   drawBubbles();
-  $("status").textContent = bubbles.length === 1 ? "1 bubbla" : `${bubbles.length} bubblor`;
+  setStatus(bubbles.length === 1 ? "1 bubbla" : `${bubbles.length} bubblor`);
   showTools();
 }
 function drawBubbles() {
@@ -502,7 +518,8 @@ function forgetText() {
   stopTranslator();
   drawBubbles();
   $("err").hidden = true;
-  $("status").textContent = $("time").textContent = "";
+  setStatus("");
+  $("time").textContent = "";
   render();
 }
 function closePage() {
@@ -535,14 +552,17 @@ function lookUpWords(list: Bubble[]) {
   const image = page;
   if (!image) return Promise.resolve();   // bubblor finns bara när det finns en sida
   const job: WordsJob = { texts: list.map(b => b.text), columns: list.map(b => columnLengths(grayArea(image, b.box))) };
+  showWork("Slår upp orden");
   return wordsReady = runJob<WordsResult>("ord", job, { step: "slå upp orden" }).then(result => {
     Object.assign(kanji, result.kanji);
     list.forEach((b, i) => { b.words = result.words[i]; b.paused = result.paused[i]; });
     keepText();
+    showTranslating();
   }).catch(e => {
     if (e instanceof Stopped) return;
     console.warn(e);
     for (const b of list) b.wordsError = true;
+    showTranslating();
   }).then(render);
 }
 
@@ -553,6 +573,7 @@ async function translate(b: Bubble) {
   b.english = "";
   if (!isJapanese(b.text)) { b.state = "done"; renderIfShown(); return keepText(); }
   b.state = "loading";
+  showTranslating();
   renderIfShown();
   await wordsReady;
   if (!translatorReady()) await freeNeighbours();
@@ -570,6 +591,7 @@ async function translate(b: Bubble) {
     if (!(e instanceof Stopped)) console.warn(e);
     b.state = e instanceof Stopped ? "new" : "error";   // avbrutna översätts nästa gång bubblan väljs
   }
+  showTranslating();
   renderIfShown();
 }
 // Översättningen kommer ett ord i taget. Byt bara ut den texten, så att panelen inte hoppar medan man läser.

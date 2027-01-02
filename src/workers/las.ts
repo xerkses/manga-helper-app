@@ -170,9 +170,9 @@ onmessage = async ({ data: { bitmap, attempt, cores } }: MessageEvent<ReadJob>) 
   const { margin, least } = ATTEMPTS[attempt % ATTEMPTS.length];
   setCores(ort.env.wasm, cores);
   try {
-    postMessage({ step: "Laddar modellerna …" });
+    postMessage({ step: "Förbereder läsningen" });
     const finder = await session(await fetch(appUrl("models/bubblor.onnx")));
-    postMessage({ step: "Letar efter bubblor …" });
+    postMessage({ step: "Letar efter bubblor" });
     const boxes = inOrder(bitmap, await findBoxes(bitmap, finder, least));
     await finder.release();   // en modell åt gången i minnet
     if (!boxes.length) return postMessage({ done: true, notJapanese: false } satisfies ReadResult);
@@ -182,7 +182,7 @@ onmessage = async ({ data: { bitmap, attempt, cores } }: MessageEvent<ReadJob>) 
     let held: { bubble: ReadBubble; isSure: boolean }[] = [], sure = 0, latin = 0;   // hur många tecken av varje
     const send = () => { for (const { bubble } of held) postMessage({ bubble }); held = []; };
     for (const [i, b] of boxes.entries()) {
-      postMessage({ step: `Läser bubbla ${i + 1} av ${boxes.length} …` });
+      postMessage({ step: `Laddar ${i + 1} av ${boxes.length} bubblor` });
       for (const { text: read, sureness, isEnglish, box } of await readBubble(bitmap, b, m, margin)) {
         // Latinska bokstäver sist i en osäker läsning är skräp, som rlo av PLUS, och förstör översättningen
         const text = sureness < SURE && !isMostlyLatin(read) ? read.replace(/[a-z]{2,}[.!]*$/i, "") : read;

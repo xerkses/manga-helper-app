@@ -60,7 +60,7 @@ Vad varje fil gör, teknikvalen, licenserna och hur modellerna är ändrade stå
 
 ## Läsvyn
 
-- **Överst** (`#bar`): tillbaka, sidnumret, kugghjulet och menyn. Sidnumret öppnar en ruta för att hoppa till en annan sida. Menyn har **Rätta texten**, **Läs om sidan** och hur lång tid läsningen tog.
+- **Överst** (`#bar`): tillbaka, sidnumret, kugghjulet och menyn. Sidnumret öppnar en ruta för att hoppa till en annan sida. Raden under (`#status`) säger alltid vad modellerna gör, till exempel ”Översätter 2 av 8 bubblor nästa sida”, och annars hur många bubblor sidan har (`showWork` och `setStatus` i `app.ts`). Menyn har **Rätta texten**, **Läs om sidan** och hur lång tid läsningen tog.
 - **Längst ned** (`#tools`): dubbelpilarna ytterst byter sida i en bok. I mitten finns **Läs sidan**, eller enkla pilar mellan bubblorna när en är vald. `showTools` i `app.ts` är det enda stället som ändrar raden.
 - **Panelen** (`panel.ts`) ligger ovanför raden och är låg eller hög. `makeRoom` i `app.ts` flyttar sidan om den valda bubblan är skymd. På bred skärm ligger panelen bredvid och visar alltid orden.
 - **Inställningarna** (`#settings`) är en ruta som öppnas med kugghjulet, både på startsidan och i läsaren. Böcker och modeller går bara att ta bort från startsidan. Engelskan visas över den japanska texten, om användaren inte väljer under (`installningar.ts`).

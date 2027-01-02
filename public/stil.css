@@ -449,6 +449,14 @@ dialog button {
   overflow: hidden;
   text-overflow: ellipsis;
 }
+@media (max-width: 370px) {   /* smala telefoner: plats för två rader */
+  #status {
+    min-height: 2.4em;
+    font-size: 12px;
+    line-height: 1.2;
+    white-space: normal;
+  }
+}
 #read {
   padding-bottom: calc(var(--tools) + var(--sheet,0px));
 }
