@@ -1,6 +1,6 @@
 // Sparar själva appen på enheten så att den startar utan nät. Modellerna sparas för sig, i modeller.ts.
 const worker = self as unknown as ServiceWorkerGlobalScope;
-const CACHE = "mangahjalpen-app-0.36.1";   // samma versionsnummer som längst ned i public/index.html
+const CACHE = "mangahjalpen-app-0.37.0";   // samma versionsnummer som längst ned i public/index.html
 const FILES = [
   "./", "index.html", "stil.css", "skin-black.css", "skin-bokhylla.css", "skin-veckotidning.css",
   "manifest.webmanifest", "ikon-180.png", "ikon-mork.png",
@@ -12,7 +12,7 @@ const FILES = [
   ...["delar", "ordning", "spalter"].map(name => `layout/${name}.js`),
   ...["adress", "dom", "fel", "rader"].map(name => `utils/${name}.js`),
   "typsnitt/dela.woff2", "typsnitt/reggae.woff2", "typsnitt/shippori.woff2", "typsnitt/zen-500.woff2", "typsnitt/zen-900.woff2",
-  "models/bubblor.onnx", "models/tecken.txt", "models/ordbok/ord.tsv.gz", "models/ordbok/kanji.tsv.gz", "models/streck.tsv.gz",
+  "models/bubblor.onnx", "models/snabblasare/bild.onnx", "models/snabblasare/tecken.onnx", "models/tecken.txt", "models/ordbok/ord.tsv.gz", "models/ordbok/kanji.tsv.gz", "models/streck.tsv.gz",
   "vendor/transformers.min.js", "vendor/ort.wasm.min.mjs", "vendor/ort-wasm-simd-threaded.mjs", "vendor/ort-wasm-simd-threaded.wasm",
   "vendor/kuromoji/kuromoji.js",
   ...["base", "cc", "check", "tid", "tid_map", "tid_pos", "unk", "unk_char", "unk_compat", "unk_invoke", "unk_map", "unk_pos"]

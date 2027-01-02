@@ -33,7 +33,7 @@ Det finns bara en webbadress, och den visar den av grenarna som pushades senast.
 | **comic-text-detector** hittar bubblorna | tränad på serier |
 | **Nästa sida läses i förväg**, efter att hela sidan har översatts, och översätts också | väntan försvinner när man läser sida för sida. Läsmodellen och översättaren turas om, för båda ryms inte i minnet. Går att stänga av, för det drar batteri |
 | **Bubblorna visas allt eftersom de läses** | den första syns efter en bråkdel av tiden. Orden och översättningen väntar tills hela sidan är läst, för allt ryms inte i minnet samtidigt |
-| **manga-ocr** läser texten | tränad på manga och klarar lodrät text och furigana |
+| **Två läsmodeller: tiny-manga-ocr** läser först, och **manga-ocr** läser om det som är osäkert | båda är tränade på manga och klarar lodrät text och furigana. Den lilla är ungefär tre gånger snabbare men sämre på svåra repliker, och den säger själv till när den är osäker |
 | **Egen kod för läsordningen** | hittar serierutorna även på sneda foton, utan ännu en modell att ladda ned |
 | **LFM2-350M-ENJP-MT**, krympt till 4 bitar, översätter | liten nog för mobilen och går direkt från japanska till engelska. Kvaliteten är ungefärlig |
 | **Vanlig processor i stället för grafikprocessor** | långsammare men tar mindre minne. En tidigare version med grafikprocessor stängdes av på iPhone, troligen för att minnet tog slut |
@@ -126,6 +126,7 @@ Det finns bara en webbadress, och den visar den av grenarna som pushades senast.
 
 - `models/bubblor.onnx`: comic-text-detector (GPL-3.0), ändrad: bara delen som ger textrutor är kvar.
 - manga-ocr (Apache-2.0), hämtas från Hugging Face.
+- `models/snabblasare/`: tiny-manga-ocr-small från tinylens (Apache-2.0), oförändrad, version 623e12e från Hugging Face. Tränad med datasamlingen Manga109-s.
 - `models/oversattare/`: LFM2-350M-ENJP-MT från Liquid AI (LFM Open License v1.0, se `LICENSE` där, med gräns för kommersiell användning). **Ändrad:** ordlistan är packad till 4 bitar, positionstabellen kortad och bara sista ordets sannolikheter räknas ut. Vikterna är delade i filer om 30 MB.
 - `vendor/`: ONNX Runtime Web (MIT, Microsoft), Transformers.js (Apache-2.0, se `vendor/LICENSE-transformers.txt`).
 - `models/ordbok/`: gjord av JMdict och KANJIDIC2, © Electronic Dictionary Research and Development Group (CC BY-SA 4.0), utgåva 2020 via PyPI-paketet jamdict-data 1.5. **Ändrad:** förkortad och omgjord till textrader med `verktyg/bygg_ordlista.py`.
