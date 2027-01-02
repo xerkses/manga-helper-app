@@ -17,7 +17,7 @@ import { closeSettings, englishFirst, openSettings, showEnglishChoice } from "./
 import { showSkins } from "./components/skin.ts";
 import { drag, placeBeside, removeBeside, showCanvas, slideBack, slideTo } from "./components/blad.ts";
 import { getPage, keepOnly, prepareAround } from "./services/forbered.ts";
-import { AHEAD_STEP, readInAdvance, readsAhead, translateFirst, needsFirst } from "./services/forvag.ts";
+import { AHEAD_STEP, readInAdvance, readsAhead, isTranslated, translateInAdvance } from "./services/forvag.ts";
 import { watchSwipes } from "./components/svep.ts";
 import { isJapanese } from "./language/kana.ts";
 import type { Book, Bubble, KanjiMap, ReadBubble, ReadJob, ReadResult, SavedBubble, SavedText, WordsJob, WordsResult } from "./types/types.ts";
@@ -398,7 +398,7 @@ async function readPage() {
 const pause = (ms: number) => new Promise<void>(done => setTimeout(done, ms));
 
 // ---- Arbeta i förväg ----
-// Översätter resten av sidan, läser sedan nästa och översätter dess första bubbla.
+// Översätter resten av sidan, läser sedan nästa och översätter den också.
 // Läsaren och översättaren turas om, för båda ryms inte i minnet.
 let ahead: object | null = null;   // byts när arbetet ska avbrytas
 let nextInTurn = 0;                // sidan som appen är på väg att läsa, 0 om ingen
@@ -423,17 +423,17 @@ async function workAhead() {
   if (!isWanted() || !opened?.id || !nextInTurn) return;
   try {
     const saved = await savedText(opened.id, nextInTurn);
-    if (!isWanted() || saved && !needsFirst(saved, WORDS_VERSION)) return;
+    if (!isWanted() || saved && (saved.wordsVersion !== WORDS_VERSION || isTranslated(saved))) return;
     if (!saved) stopTranslator();
     await freeNeighbours();
     await pause(1000);
     if (!isWanted()) return;
     readingNext = true;
     const text = saved ?? await readInAdvance(opened.file, opened.id, nextInTurn, WORDS_VERSION, isWanted);
-    if (text && isWanted()) await translateFirst(opened.id, nextInTurn, text, isWanted);
+    if (text && isWanted()) await translateInAdvance(opened.id, nextInTurn, text, isWanted);
     if (!isWanted()) return;
     stopTranslator();   // sidorna bredvid behöver minnet
-    if (text) $("time").textContent += " Nästa sida är läst.";
+    if (text) $("time").textContent += " Nästa sida är klar.";
   } catch (e) {
     if (!(e instanceof Stopped)) console.warn(e);
   }

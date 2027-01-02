@@ -31,7 +31,7 @@ Det finns bara en webbadress, och den visar den av grenarna som pushades senast.
 | **GitHub Actions** publicerar | webbläsare kan inte köra TypeScript, så appen måste byggas först. Ett fel i bygget stoppar publiceringen |
 | **Tunga steg i egna arbetare (web workers), en i taget** | skärmen låser sig inte, och telefonens minne räcker bara till en modell åt gången |
 | **comic-text-detector** hittar bubblorna | tränad på serier |
-| **Nästa sida läses i förväg**, efter att hela sidan har översatts, och dess första replik översätts | väntan försvinner när man läser sida för sida. Läsmodellen och översättaren turas om, för båda ryms inte i minnet. Går att stänga av, för det drar batteri |
+| **Nästa sida läses i förväg**, efter att hela sidan har översatts, och översätts också | väntan försvinner när man läser sida för sida. Läsmodellen och översättaren turas om, för båda ryms inte i minnet. Går att stänga av, för det drar batteri |
 | **Bubblorna visas allt eftersom de läses** | den första syns efter en bråkdel av tiden. Orden och översättningen väntar tills hela sidan är läst, för allt ryms inte i minnet samtidigt |
 | **manga-ocr** läser texten | tränad på manga och klarar lodrät text och furigana |
 | **Egen kod för läsordningen** | hittar serierutorna även på sneda foton, utan ännu en modell att ladda ned |
@@ -77,7 +77,7 @@ Det finns bara en webbadress, och den visar den av grenarna som pushades senast.
 | `arbetare.ts` | startar och stoppar arbetarna, en i taget, och minns vilket steg som pågick om appen kraschar |
 | `bocker.ts` | sparar, hämtar och tar bort böcker och deras lästa text |
 | `forbered.ts` | ritar nästa och förra sidan i bakgrunden |
-| `forvag.ts` | läser nästa sida i förväg, översätter dess första replik och sparar den med boken |
+| `forvag.ts` | läser och översätter nästa sida i förväg och sparar den med boken |
 | `oversattning.ts` | översätter en replik och kontrollerar att det lyckades |
 | `karnor.ts` | de två hastigheterna, och hur många av processorns kärnor modellerna får använda |
 | `modeller.ts` | modellernas adresser, storlekar och lagring |

@@ -1,4 +1,4 @@
-// Läser en sida i förväg och översätter dess första bubbla, medan användaren är på sidan före. Resultatet sparas med boken.
+// Läser en sida i förväg och översätter den, medan användaren är på sidan före. Resultatet sparas med boken.
 import { columnLengths } from "../layout/spalter.ts";
 import { isJapanese } from "../language/kana.ts";
 import type { ReadBubble, ReadJob, SavedText, WordsJob, WordsResult } from "../types/types.ts";
@@ -36,14 +36,15 @@ export async function readInAdvance(file: File, id: string, number: number, word
   return text;
 }
 
-// Den första repliken är klar när man bläddrar dit, så att man kan läsa den medan de andra översätts
-const firstBubble = (text: SavedText) => text.bubbles.find(b => isJapanese(b.text));
-export const needsFirst = (text: SavedText, wordsVersion: number) => text.wordsVersion === wordsVersion && firstBubble(text)?.state === "new";
-export async function translateFirst(id: string, number: number, text: SavedText, isWanted: () => boolean) {
-  const first = firstBubble(text);
-  if (!first) return;
-  const { english, unsure } = await translateBubble(first, isWanted);
-  if (!isWanted()) return;
-  Object.assign(first, { english, unsure, state: "done" });
-  await saveText(id, number, text);
+// Översätter sidans repliker i tur och ordning. Var och en sparas direkt, så att inget går förlorat om man bläddrar under tiden.
+export const isTranslated = (text: SavedText) => text.bubbles.every(b => b.state === "done" || !isJapanese(b.text));
+export async function translateInAdvance(id: string, number: number, text: SavedText, isWanted: () => boolean) {
+  for (const b of text.bubbles) {
+    if (b.state === "done" || !isJapanese(b.text)) continue;
+    const { english, unsure } = await translateBubble(b, isWanted);
+    if (!isWanted()) return;
+    Object.assign(b, { english, unsure, state: "done" });
+    await saveText(id, number, text);
+    if (!isWanted()) return;
+  }
 }
