@@ -1,13 +1,13 @@
 // Sparar själva appen på enheten så att den startar utan nät. Modellerna sparas för sig, i modeller.ts.
 const worker = self as unknown as ServiceWorkerGlobalScope;
-const CACHE = "mangahjalpen-app-0.37.0";   // samma versionsnummer som längst ned i public/index.html
+const CACHE = "mangahjalpen-app-0.38.0";   // samma versionsnummer som längst ned i public/index.html
 const FILES = [
   "./", "index.html", "stil.css", "skin-black.css", "skin-bokhylla.css", "skin-veckotidning.css",
   "manifest.webmanifest", "ikon-180.png", "ikon-mork.png",
   "app.js",
   ...["blad", "fart", "fraga", "hylla", "installningar", "ordkort", "panel", "rost", "skin", "stortecken", "svep"].map(name => `components/${name}.js`),
   ...["arbetare", "bocker", "forbered", "forvag", "karnor", "modeller", "oversattning", "sida"].map(name => `services/${name}.js`),
-  ...["las", "ord", "oversatt"].map(name => `workers/${name}.js`),
+  ...["las", "ord", "oversatt", "snabb"].map(name => `workers/${name}.js`),
   ...["arord", "grammatik", "kana", "kanjilasning", "liknande", "ordanalys", "ordbok", "oversattkoll", "pauser"].map(name => `language/${name}.js`),
   ...["delar", "ordning", "spalter"].map(name => `layout/${name}.js`),
   ...["adress", "dom", "fel", "rader"].map(name => `utils/${name}.js`),
@@ -17,6 +17,8 @@ const FILES = [
   "vendor/kuromoji/kuromoji.js",
   ...["base", "cc", "check", "tid", "tid_map", "tid_pos", "unk", "unk_char", "unk_compat", "unk_invoke", "unk_map", "unk_pos"]
     .map(name => `vendor/kuromoji/${name}.dat.gz`),
+  "vendor/bergamot/bergamot-translator-worker.js", "vendor/bergamot/bergamot-translator-worker.wasm",
+  ...["modell", "ordlista", "ordval"].map(name => `models/snabboversattare/${name}.bin.gz`),
   "vendor/pdfjs/pdf.min.mjs", "vendor/pdfjs/pdf.worker.min.mjs",
   ...["jbig2", "openjpeg", "qcms_bg"].map(name => `vendor/pdfjs/wasm/${name}.wasm`),
   ...["H", "V", "EUC-H", "EUC-V", "90ms-RKSJ-H", "90ms-RKSJ-V", "90msp-RKSJ-H", "90msp-RKSJ-V", "90pv-RKSJ-H", "90pv-RKSJ-V",

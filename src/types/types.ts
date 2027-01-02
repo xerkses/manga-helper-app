@@ -38,6 +38,7 @@ export interface SavedBubble extends ReadBubble {
   edited?: boolean;          // rättad av användaren
   words?: Part[] | null;
   paused?: string | null;    // texten med pauser, som översättaren får
+  quick?: string;            // den snabba översättningen, som visas tills den noggranna är klar
   english?: string;
   unsure?: boolean;          // översättaren klarade inte hela repliken
 }
@@ -65,5 +66,7 @@ export interface ReadJob { bitmap: ImageBitmap; attempt: number; cores: number }
 export interface ReadResult { done: true; notJapanese: boolean }   // notJapanese: sidan verkar vara på till exempel engelska
 export interface WordsJob { texts: string[]; columns: number[][] }   // columns är spalternas längder för varje replik
 export interface WordsResult { words: Part[][]; kanji: KanjiMap; paused: string[] }
+export interface QuickJob { texts: string[] }
+export interface QuickResult { english: string[] }
 export interface TranslateJob { id?: number; text?: string; cores?: number; interrupt?: boolean }   // cores skickas först, utan text, för att starta
 export interface TranslateResult { id: number; loaded?: boolean; partial?: string; english?: string; error?: string }

@@ -1,12 +1,12 @@
-// Läser en sida i förväg och översätter den, medan användaren är på sidan före. Resultatet sparas med boken.
+// Läser en sida i förväg och översätter den snabbt, och förbättrar sedan översättningen, medan användaren är på sidan före. Resultatet sparas med boken.
 import { columnLengths } from "../layout/spalter.ts";
 import { isJapanese } from "../language/kana.ts";
-import type { ReadBubble, ReadJob, SavedText, WordsJob, WordsResult } from "../types/types.ts";
+import type { ReadBubble, ReadJob, SavedBubble, SavedText, WordsJob, WordsResult } from "../types/types.ts";
 import { runJob } from "./arbetare.ts";
 import { saveText } from "./bocker.ts";
 import { getPage } from "./forbered.ts";
 import { coreCount } from "./karnor.ts";
-import { translateBubble } from "./oversattning.ts";
+import { progress, translateBubble, translateQuickly } from "./oversattning.ts";
 import { grayArea } from "./sida.ts";
 
 export const AHEAD_STEP = "läsa nästa sida";
@@ -31,7 +31,10 @@ export async function readInAdvance(file: File, id: string, number: number, word
   const words: WordsJob = { texts: bubbles.map(b => b.text), columns: bubbles.map(b => columnLengths(grayArea(canvas, b.box))) };
   const result = await runJob<WordsResult>("ord", words, { step: AHEAD_STEP });
   if (!isWanted()) return;
-  const saved = bubbles.map((b, i) => ({ ...b, state: "new" as const, words: result.words[i], paused: result.paused[i] }));
+  const saved = bubbles.map((b, i): SavedBubble => ({ ...b, state: "new", words: result.words[i], paused: result.paused[i] }));
+  onStep("Översätter bubblorna");
+  await translateQuickly(saved, AHEAD_STEP);
+  if (!isWanted()) return;
   const text: SavedText = { bubbles: saved, kanji: result.kanji, attempt: 0, wordsVersion };
   await saveText(id, number, text);
   return text;
@@ -42,10 +45,10 @@ export const isTranslated = (text: SavedText) => text.bubbles.every(b => b.state
 export async function translateInAdvance(id: string, number: number, text: SavedText, isWanted: () => boolean, onStep: (text: string) => void) {
   for (const [i, b] of text.bubbles.entries()) {
     if (b.state === "done" || !isJapanese(b.text)) continue;
-    onStep(`Översätter ${i + 1} av ${text.bubbles.length} bubblor`);
+    onStep(progress(b, i + 1, text.bubbles.length));
     const { english, unsure } = await translateBubble(b, isWanted);
     if (!isWanted()) return;
-    Object.assign(b, { english, unsure, state: "done" });
+    Object.assign(b, { english, unsure, state: "done", quick: undefined });
     await saveText(id, number, text);
     if (!isWanted()) return;
   }

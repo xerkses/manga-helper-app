@@ -31,11 +31,12 @@ Det finns bara en webbadress, och den visar den av grenarna som pushades senast.
 | **GitHub Actions** publicerar | webbläsare kan inte köra TypeScript, så appen måste byggas först. Ett fel i bygget stoppar publiceringen |
 | **Tunga steg i egna arbetare (web workers), en i taget** | skärmen låser sig inte, och telefonens minne räcker bara till en modell åt gången |
 | **comic-text-detector** hittar bubblorna | tränad på serier |
-| **Nästa sida läses i förväg**, efter att hela sidan har översatts, och översätts också | väntan försvinner när man läser sida för sida. Läsmodellen och översättaren turas om, för båda ryms inte i minnet. Går att stänga av, för det drar batteri |
+| **Nästa sida läses och översätts i förväg** | väntan försvinner när man läser sida för sida. Läsmodellen och översättarna turas om, för alla ryms inte i minnet. Går att stänga av, för det drar batteri |
 | **Bubblorna visas allt eftersom de läses** | den första syns efter en bråkdel av tiden. Orden och översättningen väntar tills hela sidan är läst, för allt ryms inte i minnet samtidigt |
 | **Två läsmodeller: tiny-manga-ocr** läser först, och **manga-ocr** läser om det som är osäkert | båda är tränade på manga och klarar lodrät text och furigana. Den lilla är ungefär tre gånger snabbare men sämre på svåra repliker, och den säger själv till när den är osäker |
 | **Egen kod för läsordningen** | hittar serierutorna även på sneda foton, utan ännu en modell att ladda ned |
-| **LFM2-350M-ENJP-MT**, krympt till 4 bitar, översätter | liten nog för mobilen och går direkt från japanska till engelska. Kvaliteten är ungefärlig |
+| **Två översättare: Mozillas** översätter alla repliker först, och **LFM2-350M-ENJP-MT** förbättrar dem sedan en i taget | Mozillas, samma som i Firefox, är klar på någon sekund men stel i talspråk. LFM2, krympt till 4 bitar, låter bättre men tar flera sekunder per replik. Kvaliteten är ungefärlig |
+| **Bergamot** kör Mozillas översättare | den är gjord för just de modellerna och fungerar i alla webbläsare |
 | **Vanlig processor i stället för grafikprocessor** | långsammare men tar mindre minne. En tidigare version med grafikprocessor stängdes av på iPhone, troligen för att minnet tog slut |
 | **Hastigheten väljs av användaren** | en webbapp får inte veta vilken telefon den körs på. Lugn (en kärna) gäller från början, och appen byter aldrig läge själv |
 | **Flera av processorns kärnor** i läget Snabb | två kärnor halverade lästiden på iPhone, med samma modeller. Fyra gav ingen vinst. Webbläsaren kräver särskilda svarshuvuden, som GitHub Pages inte kan skicka, så `sw.ts` lägger till dem. Det börjar gälla andra gången appen öppnas |
@@ -78,14 +79,15 @@ Det finns bara en webbadress, och den visar den av grenarna som pushades senast.
 | `bocker.ts` | sparar, hämtar och tar bort böcker och deras lästa text |
 | `forbered.ts` | ritar nästa och förra sidan i bakgrunden |
 | `forvag.ts` | läser och översätter nästa sida i förväg och sparar den med boken |
-| `oversattning.ts` | översätter en replik och kontrollerar att det lyckades |
+| `oversattning.ts` | översätter repliker, först snabbt och sedan noggrant, och kontrollerar att det lyckades |
 | `karnor.ts` | de två hastigheterna, och hur många av processorns kärnor modellerna får använda |
 | `modeller.ts` | modellernas adresser, storlekar och lagring |
 | `sida.ts` | gör en bild av ett foto eller av en sida i en PDF |
 | **`src/workers/`** | **tunga steg, som körs vid sidan av skärmen** |
 | `las.ts` | hittar bubblor och läser texten |
 | `ord.ts` | delar upp replikerna och söker igenom ordlistorna |
-| `oversatt.ts` | översätter från japanska till engelska |
+| `oversatt.ts` | översätter noggrant till engelska, en replik i taget |
+| `snabb.ts` | översätter alla repliker snabbt till engelska |
 | **`src/language/`** | **japanskan** |
 | `arord.ts` | skiljer ord från skiljetecken |
 | `grammatik.ts` | svenska förklaringar av partiklar, ändelser och småord |
@@ -128,6 +130,8 @@ Det finns bara en webbadress, och den visar den av grenarna som pushades senast.
 - manga-ocr (Apache-2.0), hämtas från Hugging Face.
 - `models/snabblasare/`: tiny-manga-ocr-small från tinylens (Apache-2.0), oförändrad, version 623e12e från Hugging Face. Tränad med datasamlingen Manga109-s.
 - `models/oversattare/`: LFM2-350M-ENJP-MT från Liquid AI (LFM Open License v1.0, se `LICENSE` där, med gräns för kommersiell användning). **Ändrad:** ordlistan är packad till 4 bitar, positionstabellen kortad och bara sista ordets sannolikheter räknas ut. Vikterna är delade i filer om 30 MB.
+- `models/snabboversattare/`: Mozillas modell för japanska till engelska (`base-memory`, MPL 2.0), från https://github.com/mozilla/firefox-translations-models. Oförändrad, bara omdöpt och packad.
+- `vendor/bergamot/`: Bergamot (MPL 2.0), från npm-paketet @anylang/bergamot-wasm 1.1.0.
 - `vendor/`: ONNX Runtime Web (MIT, Microsoft), Transformers.js (Apache-2.0, se `vendor/LICENSE-transformers.txt`).
 - `models/ordbok/`: gjord av JMdict och KANJIDIC2, © Electronic Dictionary Research and Development Group (CC BY-SA 4.0), utgåva 2020 via PyPI-paketet jamdict-data 1.5. **Ändrad:** förkortad och omgjord till textrader med `verktyg/bygg_ordlista.py`.
 - `models/streck.tsv.gz`: gjord av KanjiVG r20240807, © Ulrich Apel (CC BY-SA 3.0), https://kanjivg.tagaini.net. **Ändrad:** bara japanska tecken, avrundad och omgjord till textrader med `verktyg/bygg_streck.py`. Filen har samma licens.

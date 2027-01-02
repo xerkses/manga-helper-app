@@ -7,7 +7,7 @@ import { showLibrary } from "./components/hylla.ts";
 import { calmerHint, coreCount } from "./services/karnor.ts";
 import { download, missingFiles, removeModels, removeOld } from "./services/modeller.ts";
 import { columnLengths } from "./layout/spalter.ts";
-import { translateBubble } from "./services/oversattning.ts";
+import { progress, translateBubble, translateQuickly } from "./services/oversattning.ts";
 import { grip, watchPanelDrag } from "./components/panel.ts";
 import { legend, sentence, wordList } from "./components/ordkort.ts";
 import { listenButton, stopSpeaking } from "./components/rost.ts";
@@ -103,10 +103,10 @@ function downloadError(e: unknown, signal: AbortSignal) {
   return "Nedladdningen avbröts. Kontrollera nätet och försök igen. Färdiga filer är kvar.";
 }
 const errorName = (e: unknown) => e instanceof Error ? e.name : "";
-// Appen själv sparas av sw.ts. Går det fel blir "ready" aldrig klart, så vi väntar högst 20 sekunder.
+// Appen själv sparas av sw.ts. Går det fel blir "ready" aldrig klart, så vi väntar högst en minut.
 const appSaved = () => Promise.race([
   navigator.serviceWorker ? navigator.serviceWorker.ready.then(() => true) : false,
-  new Promise<boolean>(done => setTimeout(done, 20000, false)),
+  new Promise<boolean>(done => setTimeout(done, 60000, false)),
 ]);
 $("remove").onclick = async () => { closeSettings(); stopTranslator(); await removeModels(); await showSetup(); };
 
@@ -341,8 +341,8 @@ function showSavedText(saved: SavedText) {
 }
 function keepText() {
   if (!pdf?.id || !bubbles.length) return;
-  const list = bubbles.map(({ text, box, guessed, edited, words, paused, english, unsure, state }): SavedBubble =>
-    state === "done" ? { text, box, guessed, edited, words, paused, state, english, unsure } : { text, box, guessed, edited, words, paused, state: "new" });
+  const list = bubbles.map(({ text, box, guessed, edited, words, paused, quick, english, unsure, state }): SavedBubble =>
+    state === "done" ? { text, box, guessed, edited, words, paused, state, english, unsure } : { text, box, guessed, edited, words, paused, quick, state: "new" });
   saveText(pdf.id, pdf.number, { bubbles: list, kanji, attempt, wordsVersion: WORDS_VERSION }).catch(console.warn);
 }
 // Sidorna bredvid tar minne som de tunga stegen behöver
@@ -397,11 +397,12 @@ async function readPage() {
 const pause = (ms: number) => new Promise<void>(done => setTimeout(done, ms));
 
 // ---- Arbeta i förväg ----
-// Översätter resten av sidan, läser sedan nästa och översätter den också.
+// Läser nästa sida och översätter den snabbt, så att den finns när man bläddrar. Förbättrar sedan översättningen på
+// den här sidan och sist på nästa.
 // Läsaren och översättaren turas om, för båda ryms inte i minnet.
 let ahead: object | null = null;   // byts när arbetet ska avbrytas
 let nextInTurn = 0;                // sidan som appen är på väg att läsa, 0 om ingen
-let readingNext = false;
+let workingOnNext = false;        // då är minnet upptaget, så den här sidans översättningar får vänta
 async function workAhead() {
   if (!readsAhead() || reading || !bubbles.length) return;
   const mine = ahead = {}, isWanted = () => ahead === mine, opened = pdf;
@@ -409,6 +410,8 @@ async function workAhead() {
   if (!isWanted()) return;
   if (opened && opened.number < opened.pages) nextInTurn = opened.number + 1;
   await wordsReady;
+  while (isWanted() && bubbles.some(b => b.state === "loading")) await pause(200);   // användaren väntar på en egen översättning
+  const nextText = await nextPageText(opened, isWanted);
   while (isWanted()) {
     const isNew = (b: Bubble) => b.state === "new";
     const next = bubbles.slice(Math.max(0, current)).find(isNew) ?? bubbles.find(isNew);   // den valda först och sedan framåt
@@ -419,33 +422,48 @@ async function workAhead() {
       if (next.state === "error") return;   // försök inte med alla de andra
     }
   }
+  if (!isWanted() || !opened?.id) return;
+  if (nextText && !isTranslated(nextText)) {
+    workingOnNext = true;
+    try {
+      await translateInAdvance(opened.id, nextInTurn, nextText, isWanted, showNextWork);
+      if (isWanted()) $("time").textContent += " Nästa sida är klar.";
+    } catch (e) {
+      if (!(e instanceof Stopped)) console.warn(e);
+    }
+    if (!isWanted()) return;
+    workingOnNext = false;
+  }
+  stopTranslator();   // sidorna bredvid behöver minnet
+  showTranslating();
+  prepareNeighbours(opened);
+}
+// Nästa sidas text. Är sidan inte läst läses den nu.
+async function nextPageText(opened: OpenPdf | null, isWanted: () => boolean) {
   if (!isWanted() || !opened?.id || !nextInTurn) return;
   try {
     const saved = await savedText(opened.id, nextInTurn);
-    if (!isWanted() || saved && (saved.wordsVersion !== WORDS_VERSION || isTranslated(saved))) return;
-    if (!saved) stopTranslator();
+    if (saved) return saved.wordsVersion === WORDS_VERSION ? saved : undefined;
+    if (!isWanted()) return;
+    workingOnNext = true;
+    stopTranslator();
     await freeNeighbours();
     await pause(1000);
     if (!isWanted()) return;
-    readingNext = true;
-    const text = saved ?? await readInAdvance(opened.file, opened.id, nextInTurn, WORDS_VERSION, isWanted, showNextWork);
-    if (text && isWanted()) await translateInAdvance(opened.id, nextInTurn, text, isWanted, showNextWork);
-    if (!isWanted()) return;
-    stopTranslator();   // sidorna bredvid behöver minnet
-    if (text) $("time").textContent += " Nästa sida är klar.";
+    const text = await readInAdvance(opened.file, opened.id, nextInTurn, WORDS_VERSION, isWanted, showNextWork);
+    await pause(1000);   // minnet ska hinna bli fritt innan översättaren startar
+    if (isWanted()) workingOnNext = false;
+    return text;
   } catch (e) {
     if (!(e instanceof Stopped)) console.warn(e);
+    if (isWanted()) workingOnNext = false;
   }
-  if (!isWanted()) return;
-  readingNext = false;
-  showTranslating();
-  prepareNeighbours(opened);
 }
 function stopAhead() {
   ahead = null;
   nextInTurn = 0;
-  if (readingNext) { stopJob(); stopTranslator(); showWork(""); }
-  readingNext = false;
+  if (workingOnNext) { stopJob(); stopTranslator(); showWork(""); }
+  workingOnNext = false;
 }
 // En bubbla som just har lästs. De andra och panelen rörs inte, så att det går att trycka på dem under tiden.
 function addBubble(bubble: ReadBubble) {
@@ -488,8 +506,8 @@ function setStatus(text: string) {
 function showWork(text: string) { $("status").textContent = text || status; }
 const showNextWork = (text: string) => showWork(text + " nästa sida");
 function showTranslating() {
-  const done = bubbles.filter(b => b.state === "done").length;
-  showWork(bubbles.some(b => b.state === "loading") ? `Översätter ${done + 1} av ${bubbles.length} bubblor` : "");
+  const done = bubbles.filter(b => b.state === "done").length, working = bubbles.find(b => b.state === "loading");
+  showWork(working ? progress(working, done + 1, bubbles.length) : "");
 }
 
 function showBubbles() {
@@ -545,7 +563,7 @@ async function askToReadAgain() {
 }
 
 // ---- Ord och översättning ----
-// Slår upp orden i bubblorna i list. Ger ett löfte som alltid blir klart, även om det går fel.
+// Slår upp orden i bubblorna i list och översätter dem snabbt. Ger ett löfte som alltid blir klart, även om det går fel.
 function lookUpWords(list: Bubble[]) {
   for (const b of list) { b.words = b.paused = null; b.wordsError = false; b.wordsNode = null; }
   render();
@@ -556,14 +574,19 @@ function lookUpWords(list: Bubble[]) {
   return wordsReady = runJob<WordsResult>("ord", job, { step: "slå upp orden" }).then(result => {
     Object.assign(kanji, result.kanji);
     list.forEach((b, i) => { b.words = result.words[i]; b.paused = result.paused[i]; });
-    keepText();
-    showTranslating();
   }).catch(e => {
-    if (e instanceof Stopped) return;
+    if (e instanceof Stopped) throw e;
     console.warn(e);
     for (const b of list) b.wordsError = true;
+  }).then(() => {
+    render();
+    showWork("Översätter bubblorna");
+    return translateQuickly(list);
+  }).then(() => {
+    keepText();
     showTranslating();
-  }).then(render);
+    render();
+  }).catch(() => {});   // stoppades med flit
 }
 
 async function translate(b: Bubble) {
@@ -579,12 +602,10 @@ async function translate(b: Bubble) {
   if (!translatorReady()) await freeNeighbours();
   if (!isCurrent()) return;
   try {
-    const onPartial = (partial: string) => { if (isCurrent()) { b.english = partial; showPartial(b); } };
+    const onPartial = (partial: string) => { if (isCurrent() && !b.quick) { b.english = partial; showPartial(b); } };
     const { english, unsure } = await translateBubble(b, isCurrent, onPartial);
     if (!isCurrent()) return;
-    b.english = english;
-    b.unsure = unsure;
-    b.state = "done";
+    Object.assign(b, { english, unsure, state: "done", quick: undefined });
     keepText();
   } catch (e) {
     if (!isCurrent()) return;
@@ -619,6 +640,7 @@ function correct(b: Bubble, text: string) {
   b.edited = true;
   b.guessed = false;
   b.state = "new";
+  b.quick = undefined;
   drawBubbles();
   redoWords(b);
   keepText();
@@ -628,7 +650,7 @@ function correct(b: Bubble, text: string) {
 function select(i: number) {
   if (!bubbles[i]) return;   // sidan byts just nu
   show(i);
-  if (bubbles[i].state !== "new" || reading) return;
+  if (bubbles[i].state !== "new" || reading || workingOnNext) return;
   if (readsAhead()) interruptTranslation();   // det användaren väntar på går före. Den avbrutna görs om sedan.
   translate(bubbles[i]);
 }
@@ -696,10 +718,14 @@ function translation(b: Bubble) {
     if (b.unsure) out.push(el("p", { className: "from", textContent: "Översättaren klarade inte hela repliken. Lita hellre på orden." }));
     return out;
   }
-  if (b.state === "error") return [el("p", { textContent: "Översättningen misslyckades. Försök igen." + calmerHint() }), row(button("Försök igen", () => retryTranslation(b)))];
+  const quick = b.quick ? [el("small", { textContent: "Ungefär på engelska" + (b.state === "error" ? "" : " · Förbättras …") }), english(b.quick)] : [];
+  if (b.state === "error") {
+    const text = b.quick ? "Översättningen kunde inte förbättras." : "Översättningen misslyckades. Försök igen.";
+    return [...quick, el("p", { textContent: text + calmerHint() }), row(button("Försök igen", () => retryTranslation(b)))];
+  }
+  if (b.quick) return quick;
   if (reading) return [el("p", { textContent: "Orden och översättningen kommer när hela sidan är läst." })];
-  if (b.state !== "loading") return [];
-  const status = el("p", { textContent: translatorReady() ? "Översätter …" : "Startar översättaren …" });
+  const status = el("p", { textContent: b.state === "new" || translatorReady() ? "Översätter …" : "Startar översättaren …" });
   return b.english ? [english(b.english), status] : [status];
 }
 function wordSection(b: Bubble) {
