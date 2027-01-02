@@ -1,12 +1,12 @@
 // Sparar själva appen på enheten så att den startar utan nät. Modellerna sparas för sig, i modeller.ts.
 const worker = self as unknown as ServiceWorkerGlobalScope;
-const CACHE = "mangahjalpen-app-0.41.0";   // samma versionsnummer som längst ned i public/index.html
+const CACHE = "mangahjalpen-app-0.42.0";   // samma versionsnummer som längst ned i public/index.html
 const FILES = [
   "./", "index.html", "stil.css", "skin-black.css", "skin-bokhylla.css", "skin-veckotidning.css",
   "manifest.webmanifest", "ikon-180.png", "ikon-mork.png",
   "app.js",
   ...["blad", "fart", "fraga", "hylla", "installningar", "kamera", "ordkort", "panel", "rost", "skin", "stortecken", "svep"].map(name => `components/${name}.js`),
-  ...["arbetare", "bocker", "forbered", "forvag", "fysiskbok", "karnor", "modeller", "oversattning", "sida"].map(name => `services/${name}.js`),
+  ...["arbetare", "bocker", "databas", "forbered", "forvag", "fysiskbok", "karnor", "modeller", "oversattning", "sida"].map(name => `services/${name}.js`),
   ...["las", "ord", "oversatt", "snabb"].map(name => `workers/${name}.js`),
   ...["arord", "grammatik", "kana", "kanjilasning", "liknande", "ordanalys", "ordbok", "oversattkoll", "pauser"].map(name => `language/${name}.js`),
   ...["boksida", "delar", "ordning", "spalter"].map(name => `layout/${name}.js`),

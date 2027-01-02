@@ -5,7 +5,7 @@ import { $, el, icon, megabytes } from "./utils/dom.ts";
 import { ask } from "./components/fraga.ts";
 import { showLibrary } from "./components/hylla.ts";
 import { calmerHint, coreCount } from "./services/karnor.ts";
-import { PAPER_BOOK, addPhotos, cutOutPages, forgetPhotos, pageCount, paperBook, removePhoto } from "./services/fysiskbok.ts";
+import { addPhotos, createPaperBook, cutOutPages, isPaperBook, openPaperBook, pageCount, removePhoto } from "./services/fysiskbok.ts";
 import { cameraIsOpen, takePhoto } from "./components/kamera.ts";
 import { download, missingFiles, removeModels, removeOld } from "./services/modeller.ts";
 import { columnLengths } from "./layout/spalter.ts";
@@ -119,14 +119,19 @@ async function refreshLibrary() {
 }
 async function openBook(book: Book) {
   note("");
-  if (book.id === PAPER_BOOK) return showBook({ file: null, id: book.id, number: book.number, pages: book.pages });
+  if (isPaperBook(book.id)) return openPhotographed(book);
   const file = await bookFile(book.id).catch(() => null);
   if (!file) return note("Boken gick inte att öppna. Ta bort den och lägg till PDF:en igen.");
   await showBook({ file, id: book.id, number: Math.min(book.number, book.pages), pages: book.pages });
 }
+async function openPhotographed(book: Book) {
+  await openPaperBook(book).catch(console.warn);
+  if (!pageCount()) return note("Boken gick inte att öppna. Ta bort den och fota den igen.");
+  await showBook({ file: null, id: book.id, number: Math.min(book.number, pageCount()), pages: pageCount() });
+}
 async function bookMenu(book: Book) {
-  const text = `Sida ${book.number} av ${book.pages}. ` + (book.id === PAPER_BOOK
-    ? `Fotona tar ${megabytes(book.size)} av minnet. Boken försvinner av sig själv när appen startas om.`
+  const text = `Sida ${book.number} av ${book.pages}. ` + (isPaperBook(book.id)
+    ? `Fotona tar ${megabytes(book.size)} på telefonen och skickas aldrig någonstans. De försvinner helt om du tar bort boken.`
     : `Kopian i appen tar ${megabytes(book.size)}. Originalet i Filer påverkas inte om du tar bort boken här.`);
   if (await ask(book.name, text, { keep: "Behåll boken", remove: "Ta bort boken" }) !== "remove") return;
   await removeBook(book.id).catch(() => note("Boken gick inte att ta bort. Försök igen."));
@@ -134,7 +139,7 @@ async function bookMenu(book: Book) {
 }
 $("removebooks").onclick = async () => {
   closeSettings();
-  const text = "Kopiorna i appen tas bort, med sparad text och vilken sida du var på. Originalen i Filer påverkas inte.";
+  const text = "Kopiorna i appen tas bort, med sparad text och vilken sida du var på. Originalen i Filer påverkas inte, men fotade böcker försvinner helt.";
   if (await ask("Ta bort alla böcker?", text, { keep: "Behåll böckerna", remove: "Ta bort alla" }) !== "remove") return;
   await removeAllBooks().catch(() => note("Böckerna gick inte att ta bort. Försök igen."));
   await refreshLibrary();
@@ -202,14 +207,10 @@ function showReader() {
 
 // ---- Fysisk bok ----
 // Man fotar en sida eller ett uppslag i taget medan man läser
-const isPaper = () => book?.id === PAPER_BOOK;
-$("paper").onclick = async () => {
-  const earlier = paperBook();
-  if (!earlier) return photographPages();
-  const answer = await ask("Du har redan en fotad bok", "Börjar du en ny slängs sidorna i den förra.", { continue: "Fortsätt med boken", new: "Börja en ny bok" });
-  if (answer === "continue") openBook(earlier);
-  if (answer === "new") photographPages();
-};
+const isPaper = () => book?.file === null;
+const NOT_SAVED = "Fotona gick inte att spara. Det kan vara ont om plats på telefonen.";
+$("paper").onclick = photographPages;
+// Lägger till sidor sist i den öppna boken. Är ingen bok öppen börjar en ny.
 async function photographPages() {
   if (cameraIsOpen() || turning || reading) return;
   note("");
@@ -221,11 +222,14 @@ async function photographPages() {
     if (!photo) return void workAhead();
     if (!mine) setBusy(true);
     const photos = await cutOutPages(photo);
-    if (!mine) forgetPhotos();   // en ny bok ersätter den förra
+    if (!mine) {
+      const { book: created, saved } = await createPaperBook(photos, await listBooks());
+      if (!saved) note(NOT_SAVED);
+      return await showBook({ file: null, id: created.id, number: 1, pages: created.pages }, true);
+    }
+    if (book !== mine) return;   // boken stängdes under tiden
     const first = pageCount() + 1;
-    await addPhotos(photos);
-    if (book !== mine) return void refreshLibrary();   // boken stängdes under tiden
-    if (!mine) return await showBook({ file: null, id: PAPER_BOOK, number: 1, pages: pageCount() }, true);
+    if (!await addPhotos(photos)) note(NOT_SAVED);
     mine.pages = pageCount();
     await turnTo(first, true);
   } catch (e) {
@@ -246,8 +250,11 @@ async function removePaperPage() {
   forgetText();
   removeBeside();
   await keepOnly([]);   // de andra sidorna får nya nummer
-  removePhoto(mine.number);
-  if (!pageCount()) return closePage();
+  await removePhoto(mine.number);
+  if (!pageCount()) {
+    if (mine.id) await removeBook(mine.id).catch(console.warn);
+    return closePage();
+  }
   mine.pages = pageCount();
   mine.number = Math.min(mine.number, mine.pages);
   await turnTo(mine.number);

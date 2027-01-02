@@ -1,6 +1,6 @@
 # Mangahjälpen
 
-Webbapp som läser japansk manga på enheten, från en PDF, ett foto eller en fysisk bok som man fotar medan man läser: hittar pratbubblor, läser texten, förklarar varje ord och översätter till engelska. Inget lämnar enheten. Foton sparas inte, men PDF:er kan sparas i appens egen bokhylla. Det finns tre utseenden att välja mellan: Bläck, Bokhylla och Veckotidning.
+Webbapp som läser japansk manga på enheten, från en PDF, ett foto eller en fysisk bok som man fotar medan man läser: hittar pratbubblor, läser texten, förklarar varje ord och översätter till engelska. Inget lämnar enheten. Enstaka foton sparas inte, men PDF:er och fotade böcker kan ligga i appens egen bokhylla tills man tar bort dem. Det finns tre utseenden att välja mellan: Bläck, Bokhylla och Veckotidning.
 
 Appen behöver en https-adress. Prova lokalt: `npm ci` en gång, sedan `npm start`, och öppna `http://localhost:8000`. Det kräver Node 22 eller senare och Python 3. När `main` ändras bygger och publicerar GitHub appen av sig själv. Modellerna (cirka 343 MB) sparas på enheten första gången: läsmodellen från Hugging Face, resten från den här mappen.
 
@@ -34,7 +34,7 @@ Det finns bara en webbadress, och den visar den av grenarna som pushades senast.
 | **Nästa sida läses och översätts i förväg** | väntan försvinner när man läser sida för sida. Läsmodellen och översättarna turas om, för alla ryms inte i minnet. Går att stänga av, för det drar batteri |
 | **Bubblorna visas allt eftersom de läses** | den första syns efter en bråkdel av tiden. Orden och översättningen väntar tills hela sidan är läst, för allt ryms inte i minnet samtidigt |
 | **Två läsmodeller: tiny-manga-ocr** läser först, och **manga-ocr** läser om det som är osäkert | båda är tränade på manga och klarar lodrät text och furigana. Den lilla är ungefär tre gånger snabbare men sämre på svåra repliker, och den säger själv till när den är osäker |
-| **Egen kod som hittar boksidan i kamerabilden** | sidan är en ljus fyrkant, så det räcker med enkel geometri. Biblioteket OpenCV är flera MB stort |
+| **Egen kod som hittar boksidan i kamerabilden** | boken är en fyrkant som skiljer sig från underlaget, så det räcker med enkel geometri. Biblioteket OpenCV är flera MB stort |
 | **Egen kod för läsordningen** | hittar serierutorna även på sneda foton, utan ännu en modell att ladda ned |
 | **Två översättare: Mozillas** översätter alla repliker först, och **LFM2-350M-ENJP-MT** förbättrar dem sedan en i taget | Mozillas, samma som i Firefox, är klar på någon sekund men stel i talspråk. LFM2, krympt till 4 bitar, låter bättre men tar flera sekunder per replik. Kvaliteten är ungefärlig |
 | **Bergamot** kör Mozillas översättare | den är gjord för just de modellerna och fungerar i alla webbläsare |
@@ -80,7 +80,8 @@ Det finns bara en webbadress, och den visar den av grenarna som pushades senast.
 | `arbetare.ts` | startar och stoppar arbetarna, en i taget, och minns vilket steg som pågick om appen kraschar |
 | `bocker.ts` | sparar, hämtar och tar bort böcker och deras lästa text |
 | `forbered.ts` | ritar nästa och förra sidan i bakgrunden |
-| `fysiskbok.ts` | sidorna i en fotad bok, bara i minnet: beskär, rätar upp och delar uppslag |
+| `databas.ts` | databasen på enheten, för bokhyllan och fotade böcker |
+| `fysiskbok.ts` | sidorna i fotade böcker: sparar dem, beskär, rätar upp och delar uppslag |
 | `forvag.ts` | läser och översätter nästa sida i förväg och sparar den med boken |
 | `oversattning.ts` | översätter repliker, först snabbt och sedan noggrant, och kontrollerar att det lyckades |
 | `karnor.ts` | de två hastigheterna, och hur många av processorns kärnor modellerna får använda |

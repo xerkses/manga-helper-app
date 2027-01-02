@@ -1,31 +1,67 @@
 // Hittar en boksida i kamerabilden och rätar upp den.
-// Sidan är en ljus fyrkant mot en mörkare bakgrund, ofta sned eftersom kameran sällan hålls helt rakt.
+// Sidan eller omslaget är en fyrkant som skiljer sig från underlaget, ofta sned eftersom kameran sällan hålls helt rakt.
 import type { GrayImage } from "../types/types.ts";
 
 export interface Point { x: number; y: number }
 export type Corners = [topLeft: Point, topRight: Point, bottomRight: Point, bottomLeft: Point];
 
-const SMALLEST = .12;   // en sida täcker minst så stor del av bilden
-const SQUARE = .86;     // så stor del av fyrhörningen måste vara sida, annars är det något annat ljust
+const SMALLEST = .08;   // en sida täcker minst så stor del av bilden
+const SQUARE = .86;     // så stor del av fyrhörningen måste vara sida, annars är det något annat
 const THUMB = .045;     // halva bredden på en tumme som håller i boken, som andel av bilden
-const EDGE = 14;        // så mycket ljusare än bakgrunden är sidan minst vid kanten, av 255
+const OTHERS = .05;      // så mycket annat får finnas utanför sidan, som andel av sidan
+const EDGE = 14;        // så mycket skiljer sig sidan från underlaget minst vid kanten, av 255
 const OUTSIDE = 8;      // så långt utanför kanten jämförs, i bildpunkter. Böjda sidor har inte helt raka kanter.
-const CLEAR = .6;       // så stor del av varje kant måste synas tydligt
+const CLEAR = .75;       // så stor del av varje kant måste synas tydligt
 
-// Ger hörnen som andelar av bilden, eller null om ingen sida syns
-export function findPage(image: GrayImage): Corners | null {
-  const { w, h } = image, gray = blur(image), limit = brightnessLimit(gray);
-  const bright = Uint8Array.from(gray, value => value > limit ? 1 : 0);
+// En liten färgbild, med röd, grön, blå och genomskinlighet för varje punkt
+export interface ColorImage { data: Uint8ClampedArray; width: number; height: number }
+
+// Ger hörnen som andelar av bilden, eller null om ingen sida syns.
+// Letar både efter det som är ljust och efter det som skiljer sig från underlaget, och tar det som syns tydligast.
+export function findPage({ data, width: w, height: h }: ColorImage): Corners | null {
+  const colors = [0, 1, 2].map(color => blur({ gray: Uint8Array.from({ length: w * h }, (_, i) => data[i * 4 + color]), w, h }));
+  const brightness = Uint8Array.from({ length: w * h }, (_, i) => .299 * colors[0][i] + .587 * colors[1][i] + .114 * colors[2][i]);
+  let best: Point[] | null = null, bestScore = 0;
+  for (const values of [brightness, differenceFromBorder(colors, w, h)]) {
+    const limit = bestLimit(values), isPage = Uint8Array.from(values, value => value > limit ? 1 : 0);
+    const corners = findShape({ gray: isPage, w, h }), score = corners ? edgeClarity(colors, isPage, w, h, corners) : 0;
+    if (score > bestScore) { best = corners; bestScore = score; }
+  }
+  const inside = (value: number, most: number) => Math.min(1, Math.max(0, value / (most - 1)));
+  return best && fromTopLeft(best.map(({ x, y }) => ({ x: inside(x, w), y: inside(y, h) })));
+}
+// Hörnen på den största fyrhörningen av ettor
+function findShape(image: GrayImage): Point[] | null {
+  const { w, h } = image;
   // Fyll mörka serierutor och mittvecket, och ta sedan bort smala delar som sticker ut, till exempel tummar
   const gap = Math.round(w * .025), thumb = Math.round(w * THUMB);
-  const filled = shrink(fillHoles(grow({ gray: bright, w, h }, gap)), gap);
-  const points = largestPart(grow(shrink(filled, thumb), thumb));
-  const outline = hull(points), size = area(outline);
+  const filled = shrink(fillHoles(grow(image, gap)), gap);
+  const shape = largestPart(grow(shrink(filled, thumb), thumb)), outline = hull(shape), size = area(outline);
   if (size < w * h * SMALLEST) return null;
   const corners = fourCorners(outline);
-  if (!corners || size < area(corners) * SQUARE || !hasClearEdges({ gray, w, h }, corners)) return null;
-  const inside = (value: number, most: number) => Math.min(1, Math.max(0, value / (most - 1)));
-  return fromTopLeft(corners.map(({ x, y }) => ({ x: inside(x, w), y: inside(y, h) })));
+  if (!corners || size < area(corners) * SQUARE) return null;
+  // Finns det mycket annat runtomkring är det troligen bara en serieruta som har hittats
+  const others = filled.gray.reduce((sum, value) => sum + value, 0) - shape.length;
+  return others > size * OTHERS ? null : withoutProtrusions(shape, corners, w, h);
+}
+// Hur mycket varje punkt skiljer sig från färgerna längs bildens kanter, där underlaget syns.
+// Färger som varierar mycket i underlaget, som ljust och mörkt trä, räknas mindre (Mahalanobis avstånd).
+function differenceFromBorder(colors: Uint8Array[], w: number, h: number) {
+  const edge = Math.round(Math.min(w, h) * .04), border: number[] = [];
+  for (let i = 0; i < w * h; i++) {
+    const x = i % w, y = Math.floor(i / w);
+    if (x < edge || y < edge || x >= w - edge || y >= h - edge) border.push(i);
+  }
+  const mean = colors.map(color => border.reduce((sum, i) => sum + color[i], 0) / border.length);
+  const spread = colors.map((a, j) => colors.map((b, k) =>
+    border.reduce((sum, i) => sum + (a[i] - mean[j]) * (b[i] - mean[k]), 0) / border.length + (j === k ? 16 : 0)));
+  const [[a, b, c], [, d, e], [, , f]] = spread;
+  const size = a * (d * f - e * e) - b * (b * f - c * e) + c * (b * e - c * d);
+  const [aa, bb, cc, ab, ac, bc] = [d * f - e * e, a * f - c * c, a * d - b * b, c * e - b * f, b * e - c * d, b * c - a * e].map(value => value / size);
+  return Uint8Array.from({ length: w * h }, (_, i) => {
+    const r = colors[0][i] - mean[0], g = colors[1][i] - mean[1], u = colors[2][i] - mean[2];
+    return Math.min(255, 16 * Math.sqrt(r * r * aa + g * g * bb + u * u * cc + 2 * (r * g * ab + r * u * ac + g * u * bc)));
+  });
 }
 
 function blur({ gray, w, h }: GrayImage) {
@@ -38,8 +74,8 @@ function blur({ gray, w, h }: GrayImage) {
   }
   return out;
 }
-// Gränsen som bäst skiljer ljust från mörkt i bilden (Otsus metod)
-function brightnessLimit(gray: Uint8Array) {
+// Gränsen som bäst delar upp värdena i höga och låga (Otsus metod)
+function bestLimit(gray: Uint8Array) {
   const counts = new Array<number>(256).fill(0);
   for (const value of gray) counts[value]++;
   const total = counts.reduce((sum, count, value) => sum + count * value, 0);
@@ -150,34 +186,88 @@ function meetingPoint(a: Point, b: Point, c: Point, d: Point): Point | null {
   const t = ((d.x - a.x) * dcY - (d.y - a.y) * dcX) / slope, u = ((d.x - a.x) * abY - (d.y - a.y) * abX) / slope;
   return t >= 1 && u >= 1 ? { x: a.x + t * abX, y: a.y + t * abY } : null;
 }
+// Ett bokmärke som sticker ut flyttar hela kanten. Därför dras varje kant om genom de punkter där flest ligger på rad.
+function withoutProtrusions(shape: Point[], corners: Point[], w: number, h: number) {
+  const mask = new Uint8Array(w * h);
+  for (const { x, y } of shape) mask[y * w + x] = 1;
+  const middle = { x: corners.reduce((sum, p) => sum + p.x, 0) / 4, y: corners.reduce((sum, p) => sum + p.y, 0) / 4 };
+  const sides = corners.map((a, i) => {
+    const b = corners[(i + 1) % 4], rim: Point[] = [];
+    for (let part = .06; part < .95; part += .03) {
+      // Gå från kanten mot mitten tills sidan börjar
+      const start = { x: a.x + (b.x - a.x) * part, y: a.y + (b.y - a.y) * part };
+      const inX = middle.x - (a.x + b.x) / 2, inY = middle.y - (a.y + b.y) / 2, length = Math.hypot(inX, inY);
+      for (let step = 0; step < length / 3; step++) {
+        const x = start.x + inX / length * step, y = start.y + inY / length * step;
+        if (mask[Math.round(y) * w + Math.round(x)]) { rim.push({ x, y }); break; }
+      }
+    }
+    return bestLine(innerPart(rim, a, b, middle), middle) ?? [a, b];
+  });
+  const fixed = sides.map((side, i) => crossing(sides[(i + 3) % 4], side));
+  return fixed.every(point => point) ? fixed as Point[] : corners;
+}
+// Där något sticker ut gör kanten ett hopp. Behåller de punkter som ligger längst in, om de är tillräckligt många.
+function innerPart(rim: Point[], a: Point, b: Point, middle: Point) {
+  const length = Math.hypot(b.x - a.x, b.y - a.y), inward = Math.sign(cross(a, b, middle)), JUMP = 2.5;
+  const depths = rim.map(p => cross(a, b, p) / length * inward);
+  let level = 0;   // summan av hoppen hittills
+  const levels = depths.map((depth, i) => {
+    const step = i ? depth - depths[i - 1] : 0;
+    return level += Math.abs(step) > JUMP ? step : 0;
+  });
+  const near = (wanted: number) => rim.filter((_, i) => Math.abs(levels[i] - wanted) < JUMP);
+  const innermost = [...new Set(levels)].sort((x, y) => y - x).find(wanted => near(wanted).length >= rim.length * .25);
+  return innermost === undefined ? rim : near(innermost);
+}
+// Linjen som flest punkter ligger på, om nästan alla andra ligger utanför den. Det som sticker ut får alltså vara stort.
+function bestLine(points: Point[], middle: Point): Point[] | null {
+  let best: Point[] | null = null, most = points.length * .35;
+  points.forEach((a, i) => points.slice(i + 5).forEach(b => {   // punkter nära varandra ger en osäker riktning
+    const length = Math.hypot(b.x - a.x, b.y - a.y), inward = Math.sign(cross(a, b, middle));
+    const depths = points.map(p => cross(a, b, p) / length * inward);   // över noll är innanför linjen
+    const count = depths.filter(depth => Math.abs(depth) < 1).length, inside = depths.filter(depth => depth >= 1).length;
+    if (count > most && inside <= points.length * .15) { best = [a, b]; most = count; }
+  }));
+  return best;
+}
+function crossing([a, b]: Point[], [c, d]: Point[]): Point | null {
+  const abX = b.x - a.x, abY = b.y - a.y, cdX = d.x - c.x, cdY = d.y - c.y, slope = abX * cdY - abY * cdX;
+  if (Math.abs(slope) < 1e-9) return null;
+  const t = ((c.x - a.x) * cdY - (c.y - a.y) * cdX) / slope;
+  return { x: a.x + t * abX, y: a.y + t * abY };
+}
 function fromTopLeft(points: Point[]): Corners {
   const middle = { x: points.reduce((sum, p) => sum + p.x, 0) / 4, y: points.reduce((sum, p) => sum + p.y, 0) / 4 };
   const around = [...points].sort((a, b) => Math.atan2(a.y - middle.y, a.x - middle.x) - Math.atan2(b.y - middle.y, b.x - middle.x));
   const first = around.reduce((best, p, i) => p.x + p.y < around[best].x + around[best].y ? i : best, 0);
   return [0, 1, 2, 3].map(i => around[(first + i) % 4]) as Corners;
 }
-// Är det mörkare strax utanför alla fyra kanterna? Annars är det bara ljuset som faller olika på ett ljust bord.
-function hasClearEdges({ gray, w, h }: GrayImage, corners: Point[]) {
+// Hur stor del av kanterna som syns tydligt, från 0 till 1. Ger 0 om någon kant är otydlig,
+// för då är det bara ljuset som faller olika på ett bord i samma färg som sidan.
+function edgeClarity(colors: Uint8Array[], isPage: Uint8Array, w: number, h: number, corners: Point[]) {
   const middle = { x: corners.reduce((sum, p) => sum + p.x, 0) / 4, y: corners.reduce((sum, p) => sum + p.y, 0) / 4 };
-  const valueAt = (x: number, y: number) => x < 0 || y < 0 || x >= w || y >= h ? null : gray[Math.floor(y) * w + Math.floor(x)];
-  let visible = 0;   // antalet kanter som är inne i bilden
-  const allClear = corners.every((a, i) => {
+  const indexAt = (x: number, y: number) => x < 0 || y < 0 || x >= w || y >= h ? null : Math.floor(y) * w + Math.floor(x);
+  const shares: number[] = [];   // för de kanter som är inne i bilden
+  corners.forEach((a, i) => {
     const b = corners[(i + 1) % 4], length = Math.hypot(b.x - a.x, b.y - a.y);
     let outX = (b.y - a.y) / length, outY = (a.x - b.x) / length;   // vinkelrätt ut från sidan
     if (outX * (a.x - middle.x) + outY * (a.y - middle.y) < 0) { outX = -outX; outY = -outY; }
     let clear = 0, count = 0;
     for (let part = .05; part < 1; part += .05) {
       const x = a.x + (b.x - a.x) * part, y = a.y + (b.y - a.y) * part;
-      const outside = valueAt(x + outX * OUTSIDE, y + outY * OUTSIDE);
+      const outside = indexAt(x + outX * OUTSIDE, y + outY * OUTSIDE);
       if (outside === null) continue;   // sidan fortsätter utanför bilden
-      const inside = [0, 2, 4, 6, 8].map(step => valueAt(x - outX * step, y - outY * step) ?? 0);
+      const differences = [0, 2, 4, 6, 8].map(step => {
+        const inside = indexAt(x - outX * step, y - outY * step);
+        return inside === null ? 0 : Math.max(...colors.map(color => Math.abs(color[inside] - color[outside])));
+      });
       count++;
-      if (Math.max(...inside) - outside > EDGE) clear++;
+      if (Math.max(...differences) > EDGE && !isPage[outside]) clear++;
     }
-    if (count) visible++;
-    return clear >= count * CLEAR;
+    if (count) shares.push(clear / count);
   });
-  return allClear && visible >= 2;
+  return shares.length >= 2 && Math.min(...shares) >= CLEAR ? shares.reduce((sum, share) => sum + share, 0) / shares.length : 0;
 }
 
 // ---- Räta upp ----

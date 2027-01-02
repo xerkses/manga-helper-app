@@ -28,8 +28,8 @@ export async function takePhoto() {
       const { videoWidth: w, videoHeight: h } = video, corners = findPageIn(video, w, h);
       $("overlay").setAttribute("viewBox", `0 0 ${w} ${h}`);
       showFrame(corners ? corners.map(({ x, y }) => `${x * w},${y * h}`).join(" ") : "");
-      $("camerahint").textContent = corners ? "Sidan syns. Håll stilla och ta bilden." : "Håll kameran över en sida eller ett helt uppslag, gärna mot ett mörkare bord.";
-    }, 200);
+      $("camerahint").textContent = corners ? "Boken syns. Håll stilla och ta bilden." : "Håll kameran över en sida eller ett helt uppslag, med lite av underlaget synligt runtom. Underlaget bör ha en annan färg än boken.";
+    }, 250);
     await closed;
     return photo;
   } catch (e) {
