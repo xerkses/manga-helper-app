@@ -1,6 +1,6 @@
 # Mangahjälpen: AGENTS.md
 
-Webbapp för mobilen som hjälper en nybörjare att läsa japansk manga: fota en sida eller öppna en PDF, tryck på en pratbubbla, få uttal, varje ord förklarat och en ungefärlig engelsk översättning. Användaren kan lite japanska och har en iPhone.
+Webbapp för mobilen som hjälper en nybörjare att läsa japansk manga: fota en sida, läs en fysisk bok med kameran eller öppna en PDF, tryck på en pratbubbla, få uttal, varje ord förklarat och en ungefärlig engelsk översättning. Användaren kan lite japanska och har en iPhone.
 
 ## Håll filen i synk (gäller alltid)
 
@@ -9,7 +9,7 @@ Webbapp för mobilen som hjälper en nybörjare att läsa japansk manga: fota en
 ## Krav från användaren
 
 - **Allt ska fungera utan nät** efter första nedladdningen, och utan Claude eller någon annan tjänst.
-- **Bilder och text lämnar aldrig enheten.** Foton finns bara i minnet och släpps när sidan tas bort. PDF:er sparas i bokhyllan bara om användaren väljer det, och går alltid att ta bort, en i taget eller alla. Läst text, rättningar och översättningar sparas med boken och tas bort med den. Ingen analys, inga API-nycklar.
+- **Bilder och text lämnar aldrig enheten.** Enstaka foton finns bara i minnet och sparas aldrig. Fotade böcker sparas på enheten tills användaren tar bort dem. PDF:er sparas i bokhyllan bara om användaren väljer det, och går alltid att ta bort, en i taget eller alla. Läst text, rättningar och översättningar sparas med boken och tas bort med den. Ingen analys, inga API-nycklar.
 - **Språk:** gränssnitt, partiklar, böjningar och småord förklaras på svenska. Översättning, ord och kanji är på engelska.
 - Läsordning: rad för rad, höger till vänster. I böcker ligger nästa sida till vänster, så man sveper åt höger för att gå framåt.
 - **Knappar:** bara ikon där symbolen är självklar (pilar, kryss, högtalare), annars ikon och text. En knapp med bara ikon ska ha `aria-label`. Viktiga val i frågor har alltid text.
@@ -18,7 +18,7 @@ Webbapp för mobilen som hjälper en nybörjare att läsa japansk manga: fota en
 - Användaren ska kunna rätta texten om den lästs fel.
 - **Checka in och pusha bara när användaren ber om det.** Allt på `main` publiceras på webben inom några minuter.
 - **Större ändringar görs på en egen gren**, till exempel nya funktioner eller ett nytt utseende. Små rättningar görs direkt på `main`. Grenen läggs ihop med `main` först när användaren har provat och säger till. Den senast pushade grenen syns på webben.
-- **Håll listan `branches: [main, flera-karnor, ny-lasvy, snabb-lasning, snabb-oversattning, undertext]` i `.github/workflows/publicera.yml` aktuell.** Lägg till en ny gren när den skapas, och ta bort den ur listan när grenen tas bort. `main` ska alltid stå kvar. Påminn användaren om att göra samma ändring under Settings → Environments → github-pages på GitHub, för det går inte att göra härifrån.
+- **Håll listan `branches: [main, flera-karnor, ny-lasvy, snabb-lasning, snabb-oversattning, fysisk-bok, undertext]` i `.github/workflows/publicera.yml` aktuell.** Lägg till en ny gren när den skapas, och ta bort den ur listan när grenen tas bort. `main` ska alltid stå kvar. Påminn användaren om att göra samma ändring under Settings → Environments → github-pages på GitHub, för det går inte att göra härifrån.
 - **Incheckningar görs i ägarens namn:** `xerkses <5887502+xerkses@users.noreply.github.com>`, både som författare och incheckare. Skriv inga rader om AI-verktyg i meddelandet, som `Co-Authored-By` eller länkar till sessioner. Använd aldrig ägarens riktiga e-postadress, för repot är öppet för alla.
 - Repot är öppet. Lägg aldrig in användarens foton eller mangasidor, inte heller som testdata.
 - Commit-meddelanden på svenska.
@@ -54,7 +54,7 @@ Filerna nedan ligger i `src/`. I vilken mapp står i `README.md`.
 5. Översättningen görs två gånger. Direkt efter orden översätter `snabb.ts` alla repliker på en gång (`translateQuickly`), och texten visas med ”Förbättras …”. Sedan avslutas den, och `oversatt.ts`, som är långsam men låter bättre, gör om replikerna en i taget. Den nya texten byts in hel. Misslyckas den behålls den snabba texten. Misslyckas den snabba märks det inte, för den noggranna klarar sig själv. En replik som användaren trycker på går före. Den första bubblan väljs av sig själv när en sida läses, men inte när en sparad sida visas, för då ska man kunna bläddra vidare utan att panelen skymmer sidan. Saknas den snabba texten visas orden allt eftersom. Översättaren får texten med pauser från `pauser.ts`; den visade texten ändras inte. Upprepar modellen sig fyra gånger i rad avbryts den, och upprepningen tas bort. Ser resultatet oöversatt ut (`oversattkoll.ts`) görs ett försök till, och sedan får användaren veta att det är osäkert.
 6. **I förväg** (`workAhead` i `app.ts`, kan stängas av): när en sida är läst och snabbt översatt läses nästa sida i boken, översätts snabbt och sparas (`forvag.ts`). Då finns den när man bläddrar. Sedan förbättras översättningen på sidan man är på, och sist på nästa sida, i läsordning. Medan nästa sida läses (`workingOnNext`) startas inte översättaren om man trycker på en bubbla, för minnet räcker inte. Var och en sparas direkt, så att det som är klart finns kvar om man bläddrar under tiden. Sedan stoppas översättaren. Allt användaren gör går före och avbryter det, också den replik som översätts just då. Bläddrar man till nästa sida innan den är klar läses den direkt. Det gäller bara böcker i bokhyllan; i andra PDF:er översätts sidan, och nästa läses när man bläddrar dit.
 7. Rättas en text stoppas översättaren, orden görs om för den repliken och översättaren startas igen.
-8. Texten, orden och översättningarna sparas med boken efter varje steg (`keepText` i `app.ts`). En läst sida visas direkt nästa gång. Foton och PDF:er som läses utan att sparas lämnar inget efter sig.
+8. Texten, orden och översättningarna sparas med boken efter varje steg (`keepText` i `app.ts`). En läst sida visas direkt nästa gång. Enstaka foton och PDF:er som läses utan att sparas lämnar inget efter sig.
 
 Vad varje fil gör, teknikvalen, licenserna och hur modellerna är ändrade står i `README.md`. Håll tabellerna där aktuella.
 
@@ -65,6 +65,7 @@ Vad varje fil gör, teknikvalen, licenserna och hur modellerna är ändrade stå
 - **Panelen** (`panel.ts`) ligger ovanför raden och är låg eller hög. `makeRoom` i `app.ts` flyttar sidan om den valda bubblan är skymd. På bred skärm ligger panelen bredvid och visar alltid orden.
 - **Undertext** (`undertext.ts`) är ett läge för den som bara vill läsa. Sidan och en engelsk replik i taget syns. Ett tryck var som helst ger nästa replik och efter den sista nästa sida, som läses direkt. Knapparna är gömda (`isBare` och klassen `bare`) tills man trycker på sidnumret, men syns alltid när sidan inte är läst. Orden slås ändå upp, för översättaren behöver pauserna och läget kan bytas mitt i en sida. Ett tryck avbryter inte förbättringen som pågår.
 - **Inställningarna** (`#settings`) är en ruta som öppnas med kugghjulet, både på startsidan och i läsaren. Böcker och modeller går bara att ta bort från startsidan. Engelskan visas över den japanska texten, om användaren inte väljer under (`installningar.ts`).
+- **Fysisk bok** (`kamera.ts` och `fysiskbok.ts`): en bok utan fil (`file: null`) som annars fungerar som en PDF, med bläddring och läsning i förväg. **Läs en fysisk bok** börjar alltid en ny bok. De ligger i bokhyllan som "Fotad bok 1", "Fotad bok 2" och så vidare tills de tas bort (beslut av användaren). Varje sida har en egen nyckel i databasen, så att sidor kan tas bort utan att de andras text följer fel sidnummer. `bocker.ts` skickar deras text till `fysiskbok.ts`. Användaren väljer **En sida** eller **Uppslag** i kameran, och ett uppslag delas i två sidor med högersidan först. Gissa inte det av formen: ett omslag som delvis är utanför bilden kan vara bredare än det är högt. På sista sidan blir knappen Nästa sida en kamera. Modellerna stoppas medan kameran är öppen. Boken hittas på att den är ljus eller har en annan färg än underlaget, som syns längs bildens kanter (`boksida.ts`). Hittas ingen sida, till exempel på ett vitt bord, används hela bilden.
 - **Osäker läsning:** ligger modellens säkerhet under `SURE` i `las.ts` får bubblan `guessed`, och panelen ber användaren jämföra med bilden. Modellen kan också vara säker och ha fel, så lova aldrig att resten är rätt.
 - Orden är en rad var. Tryck på raden för tecknen, böjningen och fler betydelser.
 

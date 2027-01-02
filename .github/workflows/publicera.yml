@@ -4,7 +4,7 @@ name: Publicera
 on:
   push:
     # Lägg till en gren här för att prova den på telefonen. Den senast pushade grenen syns på webben.
-    branches: [main, flera-karnor, ny-lasvy, snabb-lasning, snabb-oversattning, undertext]
+    branches: [main, flera-karnor, ny-lasvy, snabb-lasning, snabb-oversattning, fysisk-bok, undertext]
 
 permissions:
   contents: read

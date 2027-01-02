@@ -347,6 +347,96 @@ dialog button {
   min-height: 52px;
   margin-top: 10px;
 }
+#paper {
+  grid-column: 1/-1;
+}
+/* Kameran fyller hela skärmen */
+#camera {
+  width: 100%;
+  max-width: none;
+  height: 100dvh;
+  max-height: none;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: #000;
+  color: #fff;
+}
+#camera form {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  height: 100%;
+  padding: calc(8px + env(safe-area-inset-top)) 0 calc(18px + env(safe-area-inset-bottom));
+}
+#camera p {
+  min-height: 2.8em;
+  margin: 12px 20px;
+  text-align: center;
+  line-height: 1.4;
+}
+#closecamera {
+  align-self: flex-start;
+  width: 52px;
+  margin: 0;
+  color: #fff;
+}
+#view {
+  position: relative;
+  flex: 1;
+  width: 100%;
+}
+#view>* {   /* bilden och ramen passas in på samma sätt, så att de ligger rätt mot varandra */
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+#pageframe {
+  fill: rgb(255 217 0/.18);
+  stroke: #ffd900;
+  stroke-width: 4px;
+  stroke-linejoin: round;
+  vector-effect: non-scaling-stroke;
+}
+#pagechoice {
+  display: flex;
+  gap: 10px;
+  margin-bottom: 18px;
+}
+#pagechoice label {
+  display: grid;
+  place-content: center;
+  min-width: 120px;
+  min-height: 44px;
+  border: 2px solid #77777d;
+  border-radius: 22px;
+  cursor: pointer;
+}
+#pagechoice input {
+  position: absolute;
+  opacity: 0;
+}
+#pagechoice label:has(:checked) {
+  border-color: #ffd900;
+  background: #ffd900;
+  color: #000;
+}
+#pagechoice label:focus-within {
+  outline: 3px solid #fff;
+  outline-offset: 2px;
+}
+#camera #shutter {
+  flex: none;
+  width: 74px;
+  min-height: 74px;
+  margin: 0;
+  border: 5px solid #000;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 0 0 4px #fff;
+}
 #big {
   text-align: center;
 }

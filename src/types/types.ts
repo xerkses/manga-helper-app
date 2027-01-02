@@ -58,6 +58,7 @@ export interface Book {
   number: number;   // sidan man är på
   pages: number;
   opened: number;
+  photos?: number[];   // bara för fotade böcker: sidornas nycklar i databasen, i sidordning
 }
 export interface SavedText { bubbles: SavedBubble[]; kanji: KanjiMap; attempt?: number; wordsVersion: number; readVersion?: number }
 

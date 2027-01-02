@@ -1,10 +1,12 @@
 // Skärmen: nedladdning, sidan med bubblor och panelen för den valda bubblan
 import { Stopped, interruptTranslation, jobRunning, runJob, startTranslator, stopJob, stopTranslator, takeCrashedStep, translatorReady } from "./services/arbetare.ts";
 import { bookFile, listBooks, removeAllBooks, removeBook, removeText, saveBook, savedText, saveText, updateBook } from "./services/bocker.ts";
-import { $, el, megabytes } from "./utils/dom.ts";
+import { $, el, icon, megabytes } from "./utils/dom.ts";
 import { ask } from "./components/fraga.ts";
 import { showLibrary } from "./components/hylla.ts";
 import { calmerHint, coreCount } from "./services/karnor.ts";
+import { addPhotos, createPaperBook, cutOutPages, isPaperBook, openPaperBook, pageCount, removePhoto } from "./services/fysiskbok.ts";
+import { cameraIsOpen, takePhoto } from "./components/kamera.ts";
 import { download, missingFiles, removeModels, removeOld } from "./services/modeller.ts";
 import { columnLengths } from "./layout/spalter.ts";
 import { progress, translateBubble, translateQuickly } from "./services/oversattning.ts";
@@ -24,10 +26,11 @@ import { isJapanese } from "./language/kana.ts";
 import type { Book, Bubble, KanjiMap, ReadBubble, ReadJob, ReadResult, SavedBubble, SavedText, WordsJob, WordsResult } from "./types/types.ts";
 
 let page: HTMLCanvasElement | null = null;
-let turning = false;   // sant medan en sida i PDF:en byts
+let turning = false;   // sant medan en sida i boken byts
 let waiting = false;   // sant när sidbytet tar så lång tid att det måste synas
-interface OpenPdf { file: File; number: number; pages: number; id?: string }   // id finns om den är sparad i bokhyllan
-let pdf: OpenPdf | null = null;   // när sidan kommer från en PDF
+// file är null för en fysisk bok. id finns om texten sparas, i bokhyllan eller för en fysisk bok bara i minnet.
+interface OpenBook { file: File | null; number: number; pages: number; id?: string }
+let book: OpenBook | null = null;   // null när sidan är ett enstaka foto
 let bubbles: Bubble[] = [];
 let reading = false;   // sant medan sidan läses. Ord och översättning får vänta, för de ryms inte i minnet samtidigt.
 let attempt = 0;       // hur många gånger sidan har lästs om
@@ -49,7 +52,7 @@ async function start() {
   showAheadChoice(on => {
     if (on) return void workAhead();
     stopAhead();
-    if (pdf && !reading) prepareNeighbours(pdf);   // de släpptes om nästa sida höll på att läsas
+    if (book && !reading) prepareNeighbours(book);   // de släpptes om nästa sida höll på att läsas
   });
   showEnglishChoice(render);
   showModeChoice(() => {
@@ -118,25 +121,31 @@ $("remove").onclick = async () => { closeSettings(); stopTranslator(); await rem
 
 // ---- Bokhyllan ----
 async function refreshLibrary() {
-  let books: Book[] = [];
-  try { books = await listBooks(); } catch (e) { console.warn(e); }   // går inte i till exempel privat surfning
-  showLibrary(books, { onOpen: openBook, onMenu: bookMenu });
+  showLibrary(await listBooks(), { onOpen: openBook, onMenu: bookMenu });
 }
 async function openBook(book: Book) {
   note("");
+  if (isPaperBook(book.id)) return openPhotographed(book);
   const file = await bookFile(book.id).catch(() => null);
   if (!file) return note("Boken gick inte att öppna. Ta bort den och lägg till PDF:en igen.");
-  await openPdf({ file, id: book.id, number: Math.min(book.number, book.pages), pages: book.pages });
+  await showBook({ file, id: book.id, number: Math.min(book.number, book.pages), pages: book.pages });
+}
+async function openPhotographed(book: Book) {
+  await openPaperBook(book).catch(console.warn);
+  if (!pageCount()) return note("Boken gick inte att öppna. Ta bort den och fota den igen.");
+  await showBook({ file: null, id: book.id, number: Math.min(book.number, pageCount()), pages: pageCount() });
 }
 async function bookMenu(book: Book) {
-  const text = `Sida ${book.number} av ${book.pages}. Kopian i appen tar ${megabytes(book.size)}. Originalet i Filer påverkas inte om du tar bort boken här.`;
+  const text = `Sida ${book.number} av ${book.pages}. ` + (isPaperBook(book.id)
+    ? `Fotona tar ${megabytes(book.size)} på telefonen och skickas aldrig någonstans. De försvinner helt om du tar bort boken.`
+    : `Kopian i appen tar ${megabytes(book.size)}. Originalet i Filer påverkas inte om du tar bort boken här.`);
   if (await ask(book.name, text, { keep: "Behåll boken", remove: "Ta bort boken" }) !== "remove") return;
   await removeBook(book.id).catch(() => note("Boken gick inte att ta bort. Försök igen."));
   await refreshLibrary();
 }
 $("removebooks").onclick = async () => {
   closeSettings();
-  const text = "Kopiorna i appen tas bort, med sparad text och vilken sida du var på. Originalen i Filer påverkas inte.";
+  const text = "Kopiorna i appen tas bort, med sparad text och vilken sida du var på. Originalen i Filer påverkas inte, men fotade böcker försvinner helt.";
   if (await ask("Ta bort alla böcker?", text, { keep: "Behåll böckerna", remove: "Ta bort alla" }) !== "remove") return;
   await removeAllBooks().catch(() => note("Böckerna gick inte att ta bort. Försök igen."));
   await refreshLibrary();
@@ -145,33 +154,33 @@ $("removebooks").onclick = async () => {
 // En ny PDF. Den sparas först när den har gått att öppna.
 async function addPdf(file: File) {
   const name = file.name.replace(/\.pdf$/i, "");
-  const known = (await listBooks().catch((): Book[] => [])).find(book => book.name === name && book.size === file.size);
+  const known = (await listBooks()).find(book => book.name === name && book.size === file.size);
   if (known) return openBook(known);
   const text = "Då kommer appen ihåg vilken sida du är på och vad som redan är läst. "
     + `Kopian tar ${megabytes(file.size)} på telefonen och skickas aldrig någonstans.`;
   const answer = await ask(`Spara ”${name}” i bokhyllan?`, text, { save: "Spara i bokhyllan", read: "Läs utan att spara" });
   if (!answer) return;
-  await openPdf({ file, number: 1, pages: 1 });
-  if (answer === "save" && pdf?.file === file) await keepPdf(name, pdf, page!);
+  await showBook({ file, number: 1, pages: 1 });
+  if (answer === "save" && book?.file === file) await keepPdf(name, book, file, page!);
 }
-async function keepPdf(name: string, mine: OpenPdf, firstPage: HTMLCanvasElement) {
+async function keepPdf(name: string, mine: OpenBook, file: File, firstPage: HTMLCanvasElement) {
   const id = crypto.randomUUID();
   showWork("Sparar i bokhyllan");
   try {
-    await saveBook({ id, name, size: mine.file.size, cover: makeCover(firstPage), number: 1, pages: mine.pages, opened: Date.now() }, mine.file);
+    await saveBook({ id, name, size: file.size, cover: makeCover(firstPage), number: 1, pages: mine.pages, opened: Date.now() }, file);
     mine.id = id;
-    if (pdf === mine) keepText();   // man hann läsa sidan eller bläddra medan boken sparades
+    if (book === mine) keepText();   // man hann läsa sidan eller bläddra medan boken sparades
     if (mine.number !== 1) rememberPlace({ ...mine, id });
   } catch (e) {
     console.warn(e);
     note("Boken gick inte att spara. Det kan vara ont om plats på telefonen.");
-    if (pdf === mine) setStatus("Boken gick inte att spara, men du kan läsa den nu.");
+    if (book === mine) setStatus("Boken gick inte att spara, men du kan läsa den nu.");
     return;
   }
-  if (pdf === mine && $("status").textContent === "Sparar i bokhyllan") showWork("");
-  if (!pdf) await refreshLibrary();   // man hann stänga boken
+  if (book === mine && $("status").textContent === "Sparar i bokhyllan") showWork("");
+  if (!book) await refreshLibrary();   // man hann stänga boken
 }
-const rememberPlace = ({ id, number, pages }: OpenPdf & { id: string }) => updateBook(id, { number, pages, opened: Date.now() }).catch(console.warn);
+const rememberPlace = ({ id, number, pages }: OpenBook & { id: string }) => updateBook(id, { number, pages, opened: Date.now() }).catch(console.warn);
 
 // ---- Öppna ett foto eller en PDF ----
 function onPick(id: string, open: (file: File) => void) {
@@ -198,21 +207,76 @@ function showPage(canvas: HTMLCanvasElement) {
 function showReader() {
   $("start").hidden = true;
   $("read").hidden = false;
-  $("placetext").textContent = pdf ? `Sida ${pdf.number} av ${pdf.pages}` : "Foto";
+  $("placetext").textContent = book ? `Sida ${book.number} av ${book.pages}` : "Foto";
   showTools();
 }
 
-// I en PDF bläddrar man fram till rätt sida innan den läses, för läsningen tar tid
-async function openPdf(opened: OpenPdf) {
-  pdf = opened;
+// ---- Fysisk bok ----
+// Man fotar en sida eller ett uppslag i taget medan man läser
+const isPaper = () => book?.file === null;
+const NOT_SAVED = "Fotona gick inte att spara. Det kan vara ont om plats på telefonen.";
+$("paper").onclick = photographPages;
+// Lägger till sidor sist i den öppna boken. Är ingen bok öppen börjar en ny.
+async function photographPages() {
+  if (cameraIsOpen() || turning || reading) return;
+  note("");
+  const mine = book;
+  stopAhead();   // kameran och modellerna ska inte dela på minnet
+  stopTranslator();
+  try {
+    const photo = await takePhoto();
+    if (!photo) return void workAhead();
+    if (!mine) setBusy(true);
+    const photos = await cutOutPages(photo.image, photo.isSpread);
+    if (!mine) {
+      const { book: created, saved } = await createPaperBook(photos, await listBooks());
+      if (!saved) note(NOT_SAVED);
+      return await showBook({ file: null, id: created.id, number: 1, pages: created.pages }, true);
+    }
+    if (book !== mine) return;   // boken stängdes under tiden
+    const first = pageCount() + 1;
+    if (!await addPhotos(photos)) note(NOT_SAVED);
+    mine.pages = pageCount();
+    await turnTo(first, true);
+  } catch (e) {
+    console.warn(e);
+    await ask("Kameran gick inte att använda", cameraError(e), { ok: "Stäng" });
+    workAhead();
+  } finally { setBusy(false); }
+}
+const setBusy = (busy: boolean) => { $<HTMLButtonElement>("paper").disabled = busy; };
+function cameraError(e: unknown) {
+  if (errorName(e) === "NotAllowedError") return "Appen får inte använda kameran. Försök igen och välj Tillåt, eller ändra det i telefonens inställningar. Du kan också fota som vanligt och välja Öppna foto.";
+  return "Försök igen, eller fota som vanligt och välj Öppna foto.";
+}
+async function removePaperPage() {
+  const mine = book;
+  if (!mine || turning) return;
+  if (await ask("Ta bort sidan?", "Fotot och texten slängs.", { keep: "Behåll sidan", remove: "Ta bort sidan" }) !== "remove" || book !== mine) return;
+  forgetText();
+  removeBeside();
+  await keepOnly([]);   // de andra sidorna får nya nummer
+  await removePhoto(mine.number);
+  if (!pageCount()) {
+    if (mine.id) await removeBook(mine.id).catch(console.warn);
+    return closePage();
+  }
+  mine.pages = pageCount();
+  mine.number = Math.min(mine.number, mine.pages);
+  await turnTo(mine.number);
+}
+
+// I en bok bläddrar man fram till rätt sida innan den läses, för läsningen tar tid
+async function showBook(opened: OpenBook, readNow = false) {
+  book = opened;
   showReader();
   $("clear").ariaLabel = "Stäng boken";
-  await turnTo(opened.number);
+  await turnTo(opened.number, readNow);
 }
 async function turnTo(number: number, readNow = false) {
-  if (turning || !pdf) return;
+  if (turning || !book) return;
   turning = true;
-  const mine = pdf, side = number > pdf.number ? "next" : "previous", turned = number !== pdf.number;
+  const mine = book, side = number > book.number ? "next" : "previous", turned = number !== book.number;
   const readDirectly = readNow || number === nextInTurn;   // appen var på väg dit, så användaren ska inte behöva trycka på Läs sidan
   forgetText();
   setStatus("Svep till sidan du vill läsa.");
@@ -220,7 +284,7 @@ async function turnTo(number: number, readNow = false) {
   let text: SavedText | undefined;   // det som redan är läst på sidan
   let back: Promise<void> | null = null;   // klart när en halvdragen sida har glidit tillbaka
   const showWaiting = () => {
-    if (pdf !== mine) return;
+    if (book !== mine) return;
     setStatus("Öppnar sidan …");
     waiting = true;
     showTools();
@@ -233,18 +297,18 @@ async function turnTo(number: number, readNow = false) {
     const { canvas, pages } = await getPage(mine.file, number);
     clearTimeout(timer);
     await back;
-    if (pdf === mine && turned) await slideTo(canvas, side);
-    if (pdf !== mine) return;   // PDF:en stängdes under tiden
+    if (book === mine && turned) await slideTo(canvas, side);
+    if (book !== mine) return;   // PDF:en stängdes under tiden
     Object.assign(mine, { number, pages });
     text = await looking;
-    if (pdf !== mine) return;
+    if (book !== mine) return;
     showPage(canvas);
   } catch (e) {
     clearTimeout(timer);
-    if (pdf !== mine) return;
+    if (book !== mine) return;
     console.warn(e);
     closePage();
-    return note(pdfError(e));
+    return note(mine.file ? pdfError(e) : "Fotot gick inte att öppna. Försök igen.");
   }
   turning = waiting = false;
   setStatus("Svep till sidan du vill läsa.");
@@ -253,7 +317,7 @@ async function turnTo(number: number, readNow = false) {
   prepareNeighbours(mine);
   if (!text && readDirectly) readPage(); else showTools();
 }
-const prepareNeighbours = ({ file, number, pages }: OpenPdf) =>
+const prepareNeighbours = ({ file, number, pages }: OpenBook) =>
   prepareAround(file, number, pages, (beside, canvas) => placeBeside(canvas, beside > number ? "next" : "previous"));
 function pdfError(e: unknown) {
   if (errorName(e) === "PasswordException") return "PDF:en är låst med lösenord och går inte att öppna här.";
@@ -261,15 +325,16 @@ function pdfError(e: unknown) {
 }
 // Ett steg framåt eller bakåt i PDF:en. Ger false om det inte finns någon sida där.
 function turnBy(steps: number, readNow = false) {
-  const number = (pdf?.number ?? 0) + steps;
-  if (!pdf || number < 1 || number > pdf.pages) return false;
+  const number = (book?.number ?? 0) + steps;
+  if (isPaper() && number === book!.pages + 1) photographPages();   // efter den sista sidan fotar man nästa
+  if (!book || number < 1 || number > book.pages) return false;
   turnTo(number, readNow);
   return true;
 }
 $("previous").onclick = () => turnBy(-1);
 $("next").onclick = () => turnBy(1);
 watchSwipes($("page"), {
-  canSwipe: () => !!pdf && !turning,
+  canSwipe: () => !!book && !turning,
   onDrag: drag,
   onEnd(direction) {
     if (!direction || !turnBy(direction === "höger" ? 1 : -1)) slideBack();
@@ -277,20 +342,20 @@ watchSwipes($("page"), {
 });
 function turnToWritten() {
   const box = $<HTMLInputElement>("number");
-  if (!pdf) return;
-  const wanted = Math.min(pdf.pages, Math.max(1, Math.round(box.valueAsNumber) || pdf.number));
-  if (wanted === pdf.number) box.value = String(wanted); else turnTo(wanted);
+  if (!book) return;
+  const wanted = Math.min(book.pages, Math.max(1, Math.round(box.valueAsNumber) || book.number));
+  if (wanted === book.number) box.value = String(wanted); else turnTo(wanted);
 }
 $("slider").oninput = () => { $<HTMLInputElement>("number").value = $<HTMLInputElement>("slider").value; };
 $("number").oninput = () => { $<HTMLInputElement>("slider").value = $<HTMLInputElement>("number").value; };
 // Sidnumret överst öppnar en ruta där man kan hoppa långt
 $("place").onclick = () => {
   if (isBare()) return showControls(true);
-  if (!pdf || turning) return;
+  if (!book || turning) return;
   const numberBox = $<HTMLInputElement>("number"), slider = $<HTMLInputElement>("slider");
-  numberBox.max = slider.max = String(pdf.pages);
-  numberBox.value = slider.value = String(pdf.number);   // efter max, annars stannar reglaget på det gamla största talet
-  $("pages").textContent = `av ${pdf.pages}`;
+  numberBox.max = slider.max = String(book.pages);
+  numberBox.value = slider.value = String(book.number);   // efter max, annars stannar reglaget på det gamla största talet
+  $("pages").textContent = `av ${book.pages}`;
   openDialog("goto", answer => { if (answer) turnToWritten(); });
 };
 $("readpdf").onclick = () => { if (!turning) readPage(); };
@@ -305,22 +370,25 @@ function openDialog(id: string, onAnswer: (answer: string) => void) {
 function showTools() {
   if (turning && !waiting) return;   // raden ändras först när den nya sidan är på plats, annars blinkar den
   document.body.classList.toggle("bare", isBare());
-  const hasText = !!bubbles.length, isChosen = current >= 0, number = pdf?.number ?? 1;
+  const hasText = !!bubbles.length, isChosen = current >= 0, number = book?.number ?? 1;
   const disable = (id: string, disabled: boolean) => { $<HTMLButtonElement>(id).disabled = disabled; };
-  $("tools").hidden = !page && !pdf || !pdf && !hasText;
+  $("tools").hidden = !page && !book || !book && !hasText;
   $("nav").hidden = !isChosen;
-  $("next").hidden = $("previous").hidden = !pdf;
-  disable("next", waiting || number === pdf?.pages);
+  $("next").hidden = $("previous").hidden = !book;
+  const takesPhoto = isPaper() && number === book?.pages;
+  $("next").replaceChildren(icon(takesPhoto ? "camera" : "nextpage"));
+  $("next").ariaLabel = takesPhoto ? "Fota nästa sida" : "Nästa sida";
+  disable("next", waiting || (takesPhoto ? reading : number === book?.pages));
   disable("previous", waiting || number === 1);
-  $("readpdf").hidden = !pdf || hasText || isChosen;
+  $("readpdf").hidden = !book || hasText || isChosen;
   disable("readpdf", waiting || reading || !$("err").hidden);
   $("begin").hidden = !hasText || isChosen;
   $("begin").textContent = `Visa bubbla ${latest + 1}`;
   $("count").textContent = `${current + 1} av ${bubbles.length}`;
   disable("left", current === bubbles.length - 1);
   disable("right", current === 0);
-  disable("place", waiting || !pdf && !isBare());
-  $("more").style.visibility = hasText && !reading ? "" : "hidden";
+  disable("place", waiting || !book && !isBare());
+  $("more").style.visibility = (hasText || isPaper()) && !reading && !waiting ? "" : "hidden";
 }
 // I läget Undertext är knapparna gömda medan man läser. Ett tryck på sidnumret tar fram dem, och ett på sidan gömmer dem.
 let controlsShown = false;
@@ -341,11 +409,14 @@ $("left").onclick = () => select(current + 1);
 $("right").onclick = () => select(current - 1);
 $("begin").onclick = () => select(latest);
 $("more").onclick = () => {
-  if (!bubbles.length) return;
+  if (!bubbles.length && !isPaper()) return;
   $("fix").hidden = current < 0;
+  $("reread").hidden = !bubbles.length;
+  $("removepage").hidden = !isPaper();
   openDialog("menu", answer => {
     if (answer === "fix") startEditing();
     if (answer === "again") askToReadAgain();
+    if (answer === "removepage") removePaperPage();
   });
 };
 
@@ -363,15 +434,15 @@ function showSavedText(saved: SavedText) {
   workAhead();
 }
 function keepText() {
-  if (!pdf?.id || !bubbles.length) return;
+  if (!book?.id || !bubbles.length) return;
   const list = bubbles.map(({ text, box, guessed, edited, words, paused, quick, english, unsure, state }): SavedBubble =>
     state === "done" ? { text, box, guessed, edited, words, paused, state, english, unsure } : { text, box, guessed, edited, words, paused, quick, state: "new" });
-  saveText(pdf.id, pdf.number, { bubbles: list, kanji, attempt, wordsVersion: WORDS_VERSION }).catch(console.warn);
+  saveText(book.id, book.number, { bubbles: list, kanji, attempt, wordsVersion: WORDS_VERSION }).catch(console.warn);
 }
 // Sidorna bredvid tar minne som de tunga stegen behöver
 function freeNeighbours() {
   removeBeside();
-  return keepOnly(pdf ? [pdf.number] : []);
+  return keepOnly(book ? [book.number] : []);
 }
 
 // ---- Läs sidan ----
@@ -403,9 +474,9 @@ async function readPage() {
     return showError("Läsningen misslyckades. Försök igen." + calmerHint());
   }
   reading = false;
-  if (!bubbles.length && pdf?.id) removeText(pdf.id, pdf.number).catch(console.warn);   // annars kommer den förra läsningen tillbaka
+  if (!bubbles.length && book?.id) removeText(book.id, book.number).catch(console.warn);   // annars kommer den förra läsningen tillbaka
   if (!bubbles.length && notJapanese) return showError("Texten verkar inte vara på japanska. Appen kan bara läsa japanska.");
-  if (!bubbles.length) return showError("Jag hittade ingen japansk text." + (pdf ? "" : " Prova en rakare och skarpare bild."));
+  if (!bubbles.length) return showError("Jag hittade ingen japansk text." + (book ? "" : " Prova en rakare och skarpare bild."));
   showBubbles();
   if (notJapanese) setStatus("Det mesta är inte på japanska");
   keepText();
@@ -414,7 +485,7 @@ async function readPage() {
   if (readsAhead() && !notJapanese) return workAhead();
   // Översätt den valda bubblan, men låt telefonen hinna lämna tillbaka minnet först
   await pause(1000);
-  if (page !== thisPage || jobRunning()) return;
+  if (page !== thisPage || jobRunning() || cameraIsOpen()) return;
   if (bubbles[current]?.state === "new") translate(bubbles[current]); else warmUpTranslator();
 }
 const pause = (ms: number) => new Promise<void>(done => setTimeout(done, ms));
@@ -427,8 +498,8 @@ let ahead: object | null = null;   // byts när arbetet ska avbrytas
 let nextInTurn = 0;                // sidan som appen är på väg att läsa, 0 om ingen
 let workingOnNext = false;        // då är minnet upptaget, så den här sidans översättningar får vänta
 async function workAhead() {
-  if (!readsAhead() || reading || !bubbles.length) return;
-  const mine = ahead = {}, isWanted = () => ahead === mine, opened = pdf;
+  if (!readsAhead() || reading || !bubbles.length || cameraIsOpen()) return;
+  const mine = ahead = {}, isWanted = () => ahead === mine, opened = book;
   await pause(1000);   // man kanske bara bläddrar förbi, och telefonen ska hinna lämna tillbaka minnet
   if (!isWanted()) return;
   if (opened && opened.number < opened.pages) nextInTurn = opened.number + 1;
@@ -462,7 +533,7 @@ async function workAhead() {
   prepareNeighbours(opened);
 }
 // Nästa sidas text. Är sidan inte läst läses den nu.
-async function nextPageText(opened: OpenPdf | null, isWanted: () => boolean) {
+async function nextPageText(opened: OpenBook | null, isWanted: () => boolean) {
   if (!isWanted() || !opened?.id || !nextInTurn) return;
   try {
     const saved = await savedText(opened.id, nextInTurn);
@@ -569,7 +640,7 @@ function closePage() {
   forgetText();
   keepOnly([]);
   $("page").replaceChildren();
-  pdf = null;
+  book = null;
   turning = waiting = false;
   $("read").hidden = true;
   showTools();
