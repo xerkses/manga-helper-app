@@ -600,12 +600,6 @@ dialog button {
   position: absolute;
   top: 0;
 }
-#page .next {
-  right: 100%;
-}
-#page .previous {
-  left: 100%;
-}
 #frame.moving canvas {
   display: block;
 }
@@ -1004,6 +998,48 @@ body.subtitles .bub[aria-pressed=true] {
 .dots .on {
   flex: 0 0 18px;
   background: var(--chosen);
+}
+/* Stora skärmar: hela sidan syns, med texten under på höjden och på den andra sidan på bredden */
+@media (min-width:700px) and (min-height:600px) {
+  body.subtitles {
+    --pages: 1;
+    --under: 170px;   /* plats för texten under sidan */
+    --pagewidth: min(100vw/var(--pages),(100dvh - 56px - var(--tools) - var(--under))*var(--shape,.7));   /* 56px är raden överst */
+  }
+  body.subtitles.spread {
+    --pages: 2;
+    --under: 0px;
+  }
+  body.subtitles #frame {
+    width: calc(var(--pagewidth)*var(--pages));
+    max-width: none;
+  }
+  body.subtitles #page {
+    width: var(--pagewidth);
+  }
+  body.subtitles #page .next,
+  body.subtitles #page .previous {
+    height: 100%;
+    object-fit: contain;
+  }
+  body.spread.onright #page {
+    margin-left: 50%;
+  }
+  body.spread.onright #page .next[data-steps="1"],
+  body.spread:not(.onright) #page .previous[data-steps="-1"] {
+    display: block;   /* den andra sidan i uppslaget */
+  }
+  :root body.spread #sheet {
+    inset: auto auto calc(var(--tools) + 24px) calc(50vw + 24px);
+    width: calc(var(--pagewidth) - 48px);
+    min-height: 0;
+    padding: 14px 20px 16px;
+    border-radius: 14px;
+    background: rgb(from var(--bg) r g b/.92);
+  }
+  :root body.spread.onright #sheet {
+    left: calc(50vw - var(--pagewidth) + 24px);
+  }
 }
 body.bare {
   --tools: 0px;

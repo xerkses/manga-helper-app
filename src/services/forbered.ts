@@ -17,12 +17,11 @@ async function loadPaperPage(number: number): Promise<PageImage> {
   return { canvas, get pages() { return pageCount(); } };   // boken växer medan man läser
 }
 
-// Ritar nästa och förra sidan i bakgrunden, en i taget. onReady får sidnumret och bilden.
-export async function prepareAround(file: File | null, number: number, pages: number, onReady: (number: number, canvas: HTMLCanvasElement) => void) {
-  keepOnly([number - 1, number, number + 1]);
+// Ritar sidorna bredvid i bakgrunden, en i taget och i den ordning de står. onReady får sidnumret och bilden.
+export async function prepareAround(file: File | null, number: number, around: number[], onReady: (number: number, canvas: HTMLCanvasElement) => void) {
+  keepOnly([number, ...around]);
   const mine = latest = {};
-  for (const beside of [number + 1, number - 1]) {
-    if (beside < 1 || beside > pages) continue;
+  for (const beside of around) {
     try {
       const { canvas } = await getPage(file, beside);
       if (latest !== mine) return;

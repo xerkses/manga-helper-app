@@ -68,6 +68,7 @@ Det finns bara en webbadress, och den visar den av grenarna som pushades senast.
 | `fart.ts` | val av hastighet och läsning i förväg under Inställningar |
 | `fraga.ts` | en fråga med knappar, till exempel innan en bok tas bort |
 | `hylla.ts` | visar bokhyllan på startsidan |
+| `uppslag.ts` | räknar ut vilka två sidor som visas bredvid varandra på en stor skärm |
 | `undertext.ts` | läget Undertext: bara den engelska texten, och ett tryck för nästa replik |
 | `kamera.ts` | kameran för fysiska böcker, med en ram runt sidan som hittats |
 | `installningar.ts` | rutan med inställningarna, och valet av var engelskan visas |

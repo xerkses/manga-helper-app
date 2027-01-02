@@ -4,18 +4,25 @@ import { $ } from "../utils/dom.ts";
 const strip = $("page"), frame = $("frame");
 let offset = 0;   // hur långt fingret har dragit sidan, i bildpunkter
 
-export function showCanvas(canvas: HTMLCanvasElement) {
+// En sida bredvid: steps är hur många sidor bort den ligger, räknat i läsriktningen
+export interface Beside { canvas: HTMLCanvasElement; steps: number }
+
+export function showCanvas(canvas: HTMLCanvasElement, other: Beside | null = null) {
   canvas.className = "";
+  canvas.style.right = "";
   strip.replaceChildren(canvas);
+  if (other) placeBeside(other);
   rest();
 }
-export type Side = "next" | "previous";
-export function placeBeside(canvas: HTMLCanvasElement, side: Side) {
-  strip.querySelector("." + side)?.remove();
-  canvas.className = side;
+export function placeBeside({ canvas, steps }: Beside) {
+  besides().find(old => old.dataset.steps === String(steps))?.remove();
+  canvas.className = steps > 0 ? "next" : "previous";
+  canvas.dataset.steps = String(steps);
+  canvas.style.right = `${steps * 100}%`;
   strip.append(canvas);
 }
-export const removeBeside = () => strip.querySelectorAll(".next, .previous").forEach(canvas => canvas.remove());
+export const removeBeside = (keepSteps = 0) => besides().forEach(canvas => { if (canvas.dataset.steps !== String(keepSteps)) canvas.remove(); });
+const besides = () => [...strip.querySelectorAll<HTMLCanvasElement>(".next, .previous")];
 
 export function drag(x: number) {
   const ready = strip.querySelector(x > 0 ? ".next" : ".previous");
@@ -27,9 +34,11 @@ export async function slideBack() {
   await slide("0px");
   rest();
 }
-export async function slideTo(canvas: HTMLCanvasElement, side: Side) {
-  placeBeside(canvas, side);
-  await slide(side === "next" ? "100%" : "-100%");
+// distance är hur många sidor bilden ska glida, 0 om den nya sidan redan ligger rätt
+export async function slideTo(pages: Beside[], distance: number) {
+  if (!distance) return;
+  pages.forEach(placeBeside);
+  await slide(`${distance * 100}%`);
 }
 
 async function slide(end: string) {

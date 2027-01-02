@@ -18,7 +18,8 @@ import { showAheadChoice, showSpeeds } from "./components/fart.ts";
 import { closeSettings, englishFirst, openSettings, showEnglishChoice } from "./components/installningar.ts";
 import { showSkins } from "./components/skin.ts";
 import { showModeChoice, subtitle, subtitlesOn, watchTaps } from "./components/undertext.ts";
-import { drag, placeBeside, removeBeside, showCanvas, slideBack, slideTo } from "./components/blad.ts";
+import { drag, placeBeside, removeBeside, showCanvas, slideBack, slideTo, type Beside } from "./components/blad.ts";
+import { fitsSpread, isOnRight, isSpread, layOut, movement, stepsAround, stepToOther, stepToSpread, watchScreen } from "./components/uppslag.ts";
 import { getPage, keepOnly, prepareAround } from "./services/forbered.ts";
 import { AHEAD_STEP, readInAdvance, readsAhead, isTranslated, translateInAdvance } from "./services/forvag.ts";
 import { watchSwipes } from "./components/svep.ts";
@@ -29,7 +30,7 @@ let page: HTMLCanvasElement | null = null;
 let turning = false;   // sant medan en sida i boken byts
 let waiting = false;   // sant när sidbytet tar så lång tid att det måste synas
 // file är null för en fysisk bok. id finns om texten sparas, i bokhyllan eller för en fysisk bok bara i minnet.
-interface OpenBook { file: File | null; number: number; pages: number; id?: string }
+interface OpenBook { file: File | null; number: number; pages: number; id?: string; coverAlone?: boolean }
 let book: OpenBook | null = null;   // null när sidan är ett enstaka foto
 let bubbles: Bubble[] = [];
 let reading = false;   // sant medan sidan läses. Ord och översättning får vänta, för de ryms inte i minnet samtidigt.
@@ -58,8 +59,9 @@ async function start() {
   showModeChoice(() => {
     controlsShown = false;
     if (subtitlesOn() && bubbles.length && current < 0) select(latest); else render();
-    makeRoom();
+    arrangePages();
   });
+  watchScreen(arrangePages);
   await refreshLibrary();
   const crashed = takeCrashedStep();
   if (crashed) note(`Appen stängdes förra gången under steget ”${crashed}”. Troligen tog telefonens minne slut.`
@@ -128,12 +130,12 @@ async function openBook(book: Book) {
   if (isPaperBook(book.id)) return openPhotographed(book);
   const file = await bookFile(book.id).catch(() => null);
   if (!file) return note("Boken gick inte att öppna. Ta bort den och lägg till PDF:en igen.");
-  await showBook({ file, id: book.id, number: Math.min(book.number, book.pages), pages: book.pages });
+  await showBook({ file, id: book.id, number: Math.min(book.number, book.pages), pages: book.pages, coverAlone: book.coverAlone });
 }
 async function openPhotographed(book: Book) {
   await openPaperBook(book).catch(console.warn);
   if (!pageCount()) return note("Boken gick inte att öppna. Ta bort den och fota den igen.");
-  await showBook({ file: null, id: book.id, number: Math.min(book.number, pageCount()), pages: pageCount() });
+  await showBook({ file: null, id: book.id, number: Math.min(book.number, pageCount()), pages: pageCount(), coverAlone: book.coverAlone });
 }
 async function bookMenu(book: Book) {
   const text = `Sida ${book.number} av ${book.pages}. ` + (isPaperBook(book.id)
@@ -198,10 +200,41 @@ onPick("photo", async file => {
   catch { return note("Bilden gick inte att öppna. Prova en annan bild."); }
   readPage();
 });
-function showPage(canvas: HTMLCanvasElement) {
+function showPage(canvas: HTMLCanvasElement, other: Beside | null = null) {
   page = canvas;
-  showCanvas(canvas);
+  layOutPage(canvas);
+  showCanvas(canvas, other);
   showReader();
+}
+
+// ---- Två sidor bredvid varandra i läget Undertext ----
+const showsSpread = (canvas: HTMLCanvasElement) => subtitlesOn() && fitsSpread(canvas);
+const onRight = (number: number) => !book || isOnRight(number, book.coverAlone ?? true);
+const layOutPage = (canvas: HTMLCanvasElement) => layOut(canvas, showsSpread(canvas), onRight(book?.number ?? 1));
+// Den andra sidan i samma uppslag, eller null om den inte finns
+async function otherPage({ file }: OpenBook, number: number, pages: number): Promise<Beside | null> {
+  const steps = onRight(number) ? 1 : -1, wanted = number + steps;
+  if (wanted < 1 || wanted > pages) return null;
+  try { return { canvas: (await getPage(file, wanted)).canvas, steps }; }
+  catch (e) { console.warn(e); return null; }
+}
+// Lägger om sidorna när skärmen vrids, läget byts eller sidorna paras ihop annorlunda
+async function arrangePages() {
+  if (!page || turning) return;
+  const shown = page, opened = book;
+  layOutPage(shown);
+  showTools();
+  makeRoom();
+  if (!opened || !isSpread()) return;
+  const other = await otherPage(opened, opened.number, opened.pages);
+  if (other && page === shown && !turning) placeBeside(other);
+}
+const canPair = () => isSpread() && !!book;
+function pairDifferently() {
+  if (!book) return;
+  book.coverAlone = !(book.coverAlone ?? true);
+  if (book.id) updateBook(book.id, { coverAlone: book.coverAlone }).catch(console.warn);
+  arrangePages();
 }
 
 function showReader() {
@@ -276,7 +309,7 @@ async function showBook(opened: OpenBook, readNow = false) {
 async function turnTo(number: number, readNow = false) {
   if (turning || !book) return;
   turning = true;
-  const mine = book, side = number > book.number ? "next" : "previous", turned = number !== book.number;
+  const mine = book, turned = number !== book.number;
   const readDirectly = readNow || number === nextInTurn;   // appen var på väg dit, så användaren ska inte behöva trycka på Läs sidan
   forgetText();
   setStatus("Svep till sidan du vill läsa.");
@@ -295,14 +328,18 @@ async function turnTo(number: number, readNow = false) {
   if (!turned) showWaiting();   // boken öppnas, så det finns ingen sida att visa än
   try {
     const { canvas, pages } = await getPage(mine.file, number);
+    const spread = showsSpread(canvas), other = spread ? await otherPage(mine, number, pages) : null;
     clearTimeout(timer);
     await back;
-    if (book === mine && turned) await slideTo(canvas, side);
+    if (book === mine && turned) {
+      const { steps, slide } = movement(mine.number, number, onRight(number), spread);
+      await slideTo([{ canvas, steps }, ...(other ? [{ canvas: other.canvas, steps: steps + other.steps }] : [])], slide);
+    }
     if (book !== mine) return;   // PDF:en stängdes under tiden
     Object.assign(mine, { number, pages });
     text = await looking;
     if (book !== mine) return;
-    showPage(canvas);
+    showPage(canvas, other);
   } catch (e) {
     clearTimeout(timer);
     if (book !== mine) return;
@@ -317,8 +354,10 @@ async function turnTo(number: number, readNow = false) {
   prepareNeighbours(mine);
   if (!text && readDirectly) readPage(); else showTools();
 }
-const prepareNeighbours = ({ file, number, pages }: OpenBook) =>
-  prepareAround(file, number, pages, (beside, canvas) => placeBeside(canvas, beside > number ? "next" : "previous"));
+function prepareNeighbours({ file, number, pages }: OpenBook) {
+  const around = stepsAround().map(steps => number + steps).filter(beside => beside >= 1 && beside <= pages);
+  prepareAround(file, number, around, (beside, canvas) => placeBeside({ canvas, steps: beside - number }));
+}
 function pdfError(e: unknown) {
   if (errorName(e) === "PasswordException") return "PDF:en är låst med lösenord och går inte att öppna här.";
   return "PDF:en gick inte att öppna. Den kan vara skadad eller kopieringsskyddad.";
@@ -326,18 +365,24 @@ function pdfError(e: unknown) {
 // Ett steg framåt eller bakåt i PDF:en. Ger false om det inte finns någon sida där.
 function turnBy(steps: number, readNow = false) {
   const number = (book?.number ?? 0) + steps;
-  if (isPaper() && number === book!.pages + 1) photographPages();   // efter den sista sidan fotar man nästa
+  if (isPaper() && number > book!.pages) photographPages();   // efter den sista sidan fotar man nästa
   if (!book || number < 1 || number > book.pages) return false;
   turnTo(number, readNow);
   return true;
 }
-$("previous").onclick = () => turnBy(-1);
-$("next").onclick = () => turnBy(1);
+// Knapparna och svepet byter hela uppslaget när två sidor visas
+function stepsTo(direction: 1 | -1) {
+  if (!isSpread() || !book) return direction;
+  const steps = stepToSpread(direction);
+  return book.number + steps ? steps : 1 - book.number;   // bredvid omslaget finns ingen sida
+}
+$("previous").onclick = () => turnBy(stepsTo(-1));
+$("next").onclick = () => turnBy(stepsTo(1));
 watchSwipes($("page"), {
   canSwipe: () => !!book && !turning,
   onDrag: drag,
   onEnd(direction) {
-    if (!direction || !turnBy(direction === "höger" ? 1 : -1)) slideBack();
+    if (!direction || !turnBy(stepsTo(direction === "höger" ? 1 : -1))) slideBack();
   },
 });
 function turnToWritten() {
@@ -375,11 +420,11 @@ function showTools() {
   $("tools").hidden = !page && !book || !book && !hasText;
   $("nav").hidden = !isChosen;
   $("next").hidden = $("previous").hidden = !book;
-  const takesPhoto = isPaper() && number === book?.pages;
+  const isLast = number + stepsTo(1) > (book?.pages ?? 1), takesPhoto = isPaper() && isLast;
   $("next").replaceChildren(icon(takesPhoto ? "camera" : "nextpage"));
   $("next").ariaLabel = takesPhoto ? "Fota nästa sida" : "Nästa sida";
-  disable("next", waiting || (takesPhoto ? reading : number === book?.pages));
-  disable("previous", waiting || number === 1);
+  disable("next", waiting || (takesPhoto ? reading : isLast));
+  disable("previous", waiting || number + stepsTo(-1) < 1);
   $("readpdf").hidden = !book || hasText || isChosen;
   disable("readpdf", waiting || reading || !$("err").hidden);
   $("begin").hidden = !hasText || isChosen;
@@ -388,7 +433,7 @@ function showTools() {
   disable("left", current === bubbles.length - 1);
   disable("right", current === 0);
   disable("place", waiting || !book && !isBare());
-  $("more").style.visibility = (hasText || isPaper()) && !reading && !waiting ? "" : "hidden";
+  $("more").style.visibility = (hasText || isPaper() || canPair()) && !reading && !waiting ? "" : "hidden";
 }
 // I läget Undertext är knapparna gömda medan man läser. Ett tryck på sidnumret tar fram dem, och ett på sidan gömmer dem.
 let controlsShown = false;
@@ -409,14 +454,16 @@ $("left").onclick = () => select(current + 1);
 $("right").onclick = () => select(current - 1);
 $("begin").onclick = () => select(latest);
 $("more").onclick = () => {
-  if (!bubbles.length && !isPaper()) return;
+  if (!bubbles.length && !isPaper() && !canPair()) return;
   $("fix").hidden = current < 0;
   $("reread").hidden = !bubbles.length;
   $("removepage").hidden = !isPaper();
+  $("pair").hidden = !canPair();
   openDialog("menu", answer => {
     if (answer === "fix") startEditing();
     if (answer === "again") askToReadAgain();
     if (answer === "removepage") removePaperPage();
+    if (answer === "pair") pairDifferently();
   });
 };
 
@@ -441,8 +488,9 @@ function keepText() {
 }
 // Sidorna bredvid tar minne som de tunga stegen behöver
 function freeNeighbours() {
-  removeBeside();
-  return keepOnly(book ? [book.number] : []);
+  const other = isSpread() ? stepToOther() : 0;   // den andra sidan i uppslaget syns och ska vara kvar
+  removeBeside(other);
+  return keepOnly(book ? [book.number, book.number + other] : []);
 }
 
 // ---- Läs sidan ----
@@ -767,6 +815,7 @@ function closePanel() {
 watchPanelDrag(closePanel);
 // Ger sidan plats att rulla upp ovanför panelen, och flyttar den om den valda bubblan är skymd
 function makeRoom() {
+  if (isSpread()) return document.body.style.setProperty("--sheet", "0px");   // hela uppslaget syns, och texten ligger på den andra sidan
   document.body.style.setProperty("--sheet", (isBeside() ? 0 : $("sheet").offsetHeight) + "px");
   if (bubbles[current]) scrollToBubble(bubbles[current]);
 }
