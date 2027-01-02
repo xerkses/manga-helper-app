@@ -1,17 +1,24 @@
 // Håller sidan man är på och sidorna bredvid färdigritade, så att det går att bläddra utan att vänta
-import { loadPdfPage, type PdfPageImage } from "./sida.ts";
+import { pageCount, photoOf } from "./fysiskbok.ts";
+import { loadPdfPage, loadPhoto, type PageImage } from "./sida.ts";
 
-const prepared = new Map<number, Promise<PdfPageImage>>();   // från sidnummer till sidan
+const prepared = new Map<number, Promise<PageImage>>();   // från sidnummer till sidan
 let latest: object | null = null;   // byts när förberedelsen ska avbrytas
 
-export function getPage(file: File, number: number) {
-  const page = prepared.get(number) ?? loadPdfPage(file, number);
+// file är null för en fysisk bok
+export function getPage(file: File | null, number: number) {
+  const page = prepared.get(number) ?? (file ? loadPdfPage(file, number) : loadPaperPage(number));
   prepared.set(number, page);
   return page;
 }
 
+async function loadPaperPage(number: number): Promise<PageImage> {
+  const canvas = await loadPhoto(photoOf(number));
+  return { canvas, get pages() { return pageCount(); } };   // boken växer medan man läser
+}
+
 // Ritar nästa och förra sidan i bakgrunden, en i taget. onReady får sidnumret och bilden.
-export async function prepareAround(file: File, number: number, pages: number, onReady: (number: number, canvas: HTMLCanvasElement) => void) {
+export async function prepareAround(file: File | null, number: number, pages: number, onReady: (number: number, canvas: HTMLCanvasElement) => void) {
   keepOnly([number - 1, number, number + 1]);
   const mine = latest = {};
   for (const beside of [number + 1, number - 1]) {

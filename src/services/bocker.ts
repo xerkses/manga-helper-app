@@ -1,6 +1,7 @@
 // Bokhyllan på enheten (IndexedDB). Uppgifterna om böckerna, själva PDF-filerna och den lästa texten
 // ligger för sig, så att hyllan kan visas utan att röra det stora.
 import type { Book, SavedText } from "../types/types.ts";
+import { PAPER_BOOK, setText, textOf } from "./fysiskbok.ts";
 
 const BOOKS = "böcker", FILES = "filer", TEXTS = "texter";
 
@@ -56,13 +57,15 @@ export const removeBook = (id: string) => change((books, files, texts) => {
 });
 export const removeAllBooks = () => change((books, files, texts) => { books.clear(); files.clear(); texts.clear(); });
 
-// Den lästa texten på en sida
+// Den lästa texten på en sida. För en fysisk bok finns den bara i minnet.
 const READ_VERSION = 4;   // höj när läsningen av sidor blir bättre, så läses gamla sidor på nytt
-export const saveText = (id: string, number: number, text: SavedText) =>
-  change((_, __, texts) => { texts.put({ ...text, readVersion: READ_VERSION }, [id, number]); });
-export const removeText = (id: string, number: number) => change((_, __, texts) => { texts.delete([id, number]); });
+export const saveText = async (id: string, number: number, text: SavedText) =>
+  id === PAPER_BOOK ? setText(number, text) : change((_, __, texts) => { texts.put({ ...text, readVersion: READ_VERSION }, [id, number]); });
+export const removeText = async (id: string, number: number) =>
+  id === PAPER_BOOK ? setText(number) : change((_, __, texts) => { texts.delete([id, number]); });
 // Ger undefined för sidor som är olästa eller lästa på ett äldre sätt. Sidor med användarens rättningar behålls alltid.
 export async function savedText(id: string, number: number) {
+  if (id === PAPER_BOOK) return textOf(number);
   const text = await change<SavedText | undefined>((_, __, texts) => texts.get([id, number]), "readonly");
   const isUsable = text?.readVersion === READ_VERSION || text?.bubbles.some(b => b.edited);
   return isUsable ? text : undefined;

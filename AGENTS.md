@@ -1,6 +1,6 @@
 # Mangahjälpen: AGENTS.md
 
-Webbapp för mobilen som hjälper en nybörjare att läsa japansk manga: fota en sida eller öppna en PDF, tryck på en pratbubbla, få uttal, varje ord förklarat och en ungefärlig engelsk översättning. Användaren kan lite japanska och har en iPhone.
+Webbapp för mobilen som hjälper en nybörjare att läsa japansk manga: fota en sida, läs en fysisk bok med kameran eller öppna en PDF, tryck på en pratbubbla, få uttal, varje ord förklarat och en ungefärlig engelsk översättning. Användaren kan lite japanska och har en iPhone.
 
 ## Håll filen i synk (gäller alltid)
 
@@ -18,7 +18,7 @@ Webbapp för mobilen som hjälper en nybörjare att läsa japansk manga: fota en
 - Användaren ska kunna rätta texten om den lästs fel.
 - **Checka in och pusha bara när användaren ber om det.** Allt på `main` publiceras på webben inom några minuter.
 - **Större ändringar görs på en egen gren**, till exempel nya funktioner eller ett nytt utseende. Små rättningar görs direkt på `main`. Grenen läggs ihop med `main` först när användaren har provat och säger till. Den senast pushade grenen syns på webben.
-- **Håll listan `branches: [main, flera-karnor, ny-lasvy, snabb-lasning, snabb-oversattning]` i `.github/workflows/publicera.yml` aktuell.** Lägg till en ny gren när den skapas, och ta bort den ur listan när grenen tas bort. `main` ska alltid stå kvar. Påminn användaren om att göra samma ändring under Settings → Environments → github-pages på GitHub, för det går inte att göra härifrån.
+- **Håll listan `branches: [main, flera-karnor, ny-lasvy, snabb-lasning, snabb-oversattning, fysisk-bok]` i `.github/workflows/publicera.yml` aktuell.** Lägg till en ny gren när den skapas, och ta bort den ur listan när grenen tas bort. `main` ska alltid stå kvar. Påminn användaren om att göra samma ändring under Settings → Environments → github-pages på GitHub, för det går inte att göra härifrån.
 - **Incheckningar görs i ägarens namn:** `xerkses <5887502+xerkses@users.noreply.github.com>`, både som författare och incheckare. Skriv inga rader om AI-verktyg i meddelandet, som `Co-Authored-By` eller länkar till sessioner. Använd aldrig ägarens riktiga e-postadress, för repot är öppet för alla.
 - Repot är öppet. Lägg aldrig in användarens foton eller mangasidor, inte heller som testdata.
 - Commit-meddelanden på svenska.
@@ -64,6 +64,7 @@ Vad varje fil gör, teknikvalen, licenserna och hur modellerna är ändrade stå
 - **Längst ned** (`#tools`): dubbelpilarna ytterst byter sida i en bok. I mitten finns **Läs sidan**, eller enkla pilar mellan bubblorna när en är vald. `showTools` i `app.ts` är det enda stället som ändrar raden.
 - **Panelen** (`panel.ts`) ligger ovanför raden och är låg eller hög. `makeRoom` i `app.ts` flyttar sidan om den valda bubblan är skymd. På bred skärm ligger panelen bredvid och visar alltid orden.
 - **Inställningarna** (`#settings`) är en ruta som öppnas med kugghjulet, både på startsidan och i läsaren. Böcker och modeller går bara att ta bort från startsidan. Engelskan visas över den japanska texten, om användaren inte väljer under (`installningar.ts`).
+- **Fysisk bok** (`kamera.ts` och `fysiskbok.ts`): en bok utan fil (`file: null`, id `PAPER_BOOK`) som annars fungerar som en PDF, med bläddring och läsning i förväg. Foton och text finns bara i minnet och slängs när boken stängs. `bocker.ts` skickar därför dess text till `fysiskbok.ts`. Ett uppslag delas i två sidor med högersidan först. På sista sidan blir knappen Nästa sida en kamera. Modellerna stoppas medan kameran är öppen. Hittas ingen sida, till exempel på ett vitt bord, används hela bilden.
 - **Osäker läsning:** ligger modellens säkerhet under `SURE` i `las.ts` får bubblan `guessed`, och panelen ber användaren jämföra med bilden. Modellen kan också vara säker och ha fel, så lova aldrig att resten är rätt.
 - Orden är en rad var. Tryck på raden för tecknen, böjningen och fler betydelser.
 

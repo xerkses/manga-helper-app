@@ -1,0 +1,51 @@
+// Kameran för fysiska böcker. En ram visar vilken boksida som kommer med på bilden.
+import { findPageIn } from "../services/fysiskbok.ts";
+import { $, el } from "../utils/dom.ts";
+
+export const cameraIsOpen = () => $<HTMLDialogElement>("camera").open;
+
+// Ger fotot, eller null om man stänger utan att fota. Kastar ett fel om kameran inte går att använda.
+export async function takePhoto() {
+  const dialog = $<HTMLDialogElement>("camera"), video = $<HTMLVideoElement>("viewfinder"), shutter = $<HTMLButtonElement>("shutter");
+  let stream: MediaStream | null = null, timer = 0, photo: HTMLCanvasElement | null = null;
+  shutter.disabled = true;
+  showFrame("");
+  $("camerahint").textContent = "Startar kameran …";
+  dialog.returnValue = "";
+  dialog.showModal();
+  const closed = new Promise<void>(done => { dialog.onclose = () => done(); });
+  const closeIfHidden = () => { if (document.hidden) dialog.close(); };   // kameran stannar när appen hamnar i bakgrunden
+  document.addEventListener("visibilitychange", closeIfHidden);
+  try {
+    // Så stor bild som möjligt, för ett helt uppslag ska gå att läsa
+    stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: "environment", width: { ideal: 3840 }, height: { ideal: 2160 } } });
+    if (!dialog.open) return null;
+    video.srcObject = stream;
+    await video.play();
+    shutter.disabled = false;
+    shutter.onclick = () => { photo = frameOf(video); dialog.close(); };
+    timer = setInterval(() => {
+      const { videoWidth: w, videoHeight: h } = video, corners = findPageIn(video, w, h);
+      $("overlay").setAttribute("viewBox", `0 0 ${w} ${h}`);
+      showFrame(corners ? corners.map(({ x, y }) => `${x * w},${y * h}`).join(" ") : "");
+      $("camerahint").textContent = corners ? "Sidan syns. Håll stilla och ta bilden." : "Håll kameran över en sida eller ett helt uppslag, gärna mot ett mörkare bord.";
+    }, 200);
+    await closed;
+    return photo;
+  } catch (e) {
+    if (!dialog.open) return null;   // man hann stänga
+    throw e;
+  } finally {
+    clearInterval(timer);
+    document.removeEventListener("visibilitychange", closeIfHidden);
+    stream?.getTracks().forEach(track => track.stop());
+    video.srcObject = null;
+    if (dialog.open) dialog.close();
+  }
+}
+const showFrame = (points: string) => $("pageframe").setAttribute("points", points);
+function frameOf(video: HTMLVideoElement) {
+  const canvas = el("canvas", { width: video.videoWidth, height: video.videoHeight });
+  canvas.getContext("2d")!.drawImage(video, 0, 0);
+  return canvas;
+}

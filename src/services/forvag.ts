@@ -19,7 +19,7 @@ export function setReadsAhead(on: boolean) {
 }
 
 // isWanted blir falsk när användaren har gjort något annat under tiden. Ger texten om sidan blev läst.
-export async function readInAdvance(file: File, id: string, number: number, wordsVersion: number, isWanted: () => boolean, onStep: (text: string) => void): Promise<SavedText | undefined> {
+export async function readInAdvance(file: File | null, id: string, number: number, wordsVersion: number, isWanted: () => boolean, onStep: (text: string) => void): Promise<SavedText | undefined> {
   const { canvas } = await getPage(file, number);
   if (!isWanted()) return;
   const bitmap = await createImageBitmap(canvas);

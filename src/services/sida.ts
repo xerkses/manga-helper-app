@@ -9,7 +9,7 @@ import { appUrl } from "../utils/adress.ts";
 const PHOTO_PIXELS = 8e6, PDF_PIXELS = 5e6;
 const scaleTo = (pixels: number, width: number, height: number) => Math.sqrt(pixels / (width * height));
 
-export async function loadPhoto(file: File) {
+export async function loadPhoto(file: Blob) {
   const url = URL.createObjectURL(file);
   try {
     const img = new Image();
@@ -29,11 +29,11 @@ export function makeCover(canvas: HTMLCanvasElement) {
   return small.toDataURL("image/jpeg", .8);
 }
 
-export interface PdfPageImage { canvas: HTMLCanvasElement; pages: number }   // pages är antalet sidor i PDF:en
+export interface PageImage { canvas: HTMLCanvasElement; pages: number }   // pages är antalet sidor i boken
 
 // Ritar en sida i en PDF. Den öppnas på nytt för varje sida
 // och stängs direkt efteråt, så att minnet är fritt när texten ska läsas.
-export async function loadPdfPage(file: File, number: number): Promise<PdfPageImage> {
+export async function loadPdfPage(file: File, number: number): Promise<PageImage> {
   rememberStep("öppna PDF:en");
   const vendor = appUrl("vendor/pdfjs/");
   let opening: LoadingTask | null = null;

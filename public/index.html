@@ -31,7 +31,7 @@
 </div>
 </header>
 
-<p id="intro">Öppna en PDF eller fota en sida, tryck på en pratbubbla och få varje ord förklarat. Allt sker på din enhet.</p>
+<p id="intro">Öppna en PDF eller fota en bok, tryck på en pratbubbla och få varje ord förklarat. Allt sker på din enhet.</p>
 <p id="note" role="alert" hidden></p>
 
 <div id="setup" hidden>
@@ -45,11 +45,12 @@
 <ul id="shelf" aria-label="Fler böcker" hidden></ul>
 <div id="pick">
 <label class="pick main"><svg class="icon" aria-hidden="true"><use href="#i-book"/></svg>Öppna PDF<input type="file" id="pdffile" accept="application/pdf"></label>
-<label class="pick"><svg class="icon" aria-hidden="true"><use href="#i-camera"/></svg>Fota sida<input type="file" id="photo" accept="image/*"></label>
+<label class="pick"><svg class="icon" aria-hidden="true"><use href="#i-photo"/></svg>Öppna foto<input type="file" id="photo" accept="image/*"></label>
+<button id="paper" class="pick"><svg class="icon" aria-hidden="true"><use href="#i-camera"/></svg>Läs en fysisk bok</button>
 </div>
 </div>
 
-<small id="version">Version 0.38.0</small>
+<small id="version">Version 0.40.0</small>
 </main>
 
 <main id="read" hidden>
@@ -87,6 +88,7 @@
 <dialog id="menu" aria-label="Meny"><form method="dialog">
 <button id="fix" value="fix"><svg class="icon" aria-hidden="true"><use href="#i-pen"/></svg>Rätta texten</button>
 <button id="reread" value="again"><svg class="icon" aria-hidden="true"><use href="#i-again"/></svg>Läs om sidan</button>
+<button id="removepage" value="removepage"><svg class="icon" aria-hidden="true"><use href="#i-close"/></svg>Ta bort sidan</button>
 <button value="">Stäng</button>
 <small id="time"></small>
 </form></dialog>
@@ -110,6 +112,13 @@
 <small class="src">Foton sparas aldrig. Ordförklaringarna bygger på JMdict och KANJIDIC2 från <a href="https://www.edrdg.org/">EDRDG</a>, licens CC BY-SA 4.0. Streckordningen kommer från <a href="https://kanjivg.tagaini.net/">KanjiVG</a> av Ulrich Apel, licens CC BY-SA 3.0.</small>
 </dialog>
 <dialog id="ask"></dialog>
+<!-- Kameran för fysiska böcker. Ramen ligger ovanpå bilden och visar sidan som appen har hittat. -->
+<dialog id="camera" aria-label="Fota boken"><form method="dialog">
+<button id="closecamera" class="plain" aria-label="Stäng kameran"><svg class="icon" aria-hidden="true"><use href="#i-close"/></svg></button>
+<div id="view"><video id="viewfinder" playsinline muted></video><svg id="overlay" aria-hidden="true"><polygon id="pageframe"/></svg></div>
+<p id="camerahint" role="status"></p>
+<button id="shutter" type="button" aria-label="Ta bilden"></button>
+</form></dialog>
 <dialog id="big" aria-label="Tecknet i stor storlek"></dialog>
 <!-- Ikonerna på knapparna. Används med <use> här och med icon() i src/utils/dom.ts. -->
 <svg hidden>
@@ -125,6 +134,7 @@
 <symbol id="i-scan" viewBox="0 0 24 24"><path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3M8 9.5h8M8 14.5h5"/></symbol>
 <symbol id="i-again" viewBox="0 0 24 24"><path d="M19.5 12a7.5 7.5 0 1 1-2.2-5.3L20 9.5M20 4v5.5h-5.5"/></symbol>
 <symbol id="i-book" viewBox="0 0 24 24"><path d="M12 6.5C10 5 7 4.5 3.5 4.5V18c3.5 0 6.5.5 8.5 2 2-1.5 5-2 8.5-2V4.5C17 4.5 14 5 12 6.5zM12 6.5V20"/></symbol>
+<symbol id="i-photo" viewBox="0 0 24 24"><path d="M4 5h16v14H4zM4 16l5-5 4.5 4.5L16 13l4 4"/><path d="M15.5 9h.01" stroke-width="3.5"/></symbol>
 <symbol id="i-camera" viewBox="0 0 24 24"><path d="M3.5 8h4L9 5.5h6L16.5 8h4v11h-17z"/><circle cx="12" cy="13" r="3.5"/></symbol>
 <symbol id="i-sound" viewBox="0 0 24 24"><path d="M4 9.5v5h3.5l4.5 4v-13l-4.5 4zM15.5 9a4.5 4.5 0 0 1 0 6M18 6.5a8 8 0 0 1 0 11"/></symbol>
 <symbol id="i-pen" viewBox="0 0 24 24"><path d="M4 20l1-4.5L16.5 4 20 7.5 8.5 19zM14 6.5l3.5 3.5"/></symbol>
