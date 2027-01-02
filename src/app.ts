@@ -5,7 +5,7 @@ import { $, el, icon, megabytes } from "./utils/dom.ts";
 import { ask } from "./components/fraga.ts";
 import { showLibrary } from "./components/hylla.ts";
 import { calmerHint, coreCount } from "./services/karnor.ts";
-import { PAPER_BOOK, addPhotos, cutOutPages, forgetPhotos, pageCount, removePhoto } from "./services/fysiskbok.ts";
+import { PAPER_BOOK, addPhotos, cutOutPages, forgetPhotos, pageCount, paperBook, removePhoto } from "./services/fysiskbok.ts";
 import { cameraIsOpen, takePhoto } from "./components/kamera.ts";
 import { download, missingFiles, removeModels, removeOld } from "./services/modeller.ts";
 import { columnLengths } from "./layout/spalter.ts";
@@ -115,18 +115,19 @@ $("remove").onclick = async () => { closeSettings(); stopTranslator(); await rem
 
 // ---- Bokhyllan ----
 async function refreshLibrary() {
-  let books: Book[] = [];
-  try { books = await listBooks(); } catch (e) { console.warn(e); }   // går inte i till exempel privat surfning
-  showLibrary(books, { onOpen: openBook, onMenu: bookMenu });
+  showLibrary(await listBooks(), { onOpen: openBook, onMenu: bookMenu });
 }
 async function openBook(book: Book) {
   note("");
+  if (book.id === PAPER_BOOK) return showBook({ file: null, id: book.id, number: book.number, pages: book.pages });
   const file = await bookFile(book.id).catch(() => null);
   if (!file) return note("Boken gick inte att öppna. Ta bort den och lägg till PDF:en igen.");
   await showBook({ file, id: book.id, number: Math.min(book.number, book.pages), pages: book.pages });
 }
 async function bookMenu(book: Book) {
-  const text = `Sida ${book.number} av ${book.pages}. Kopian i appen tar ${megabytes(book.size)}. Originalet i Filer påverkas inte om du tar bort boken här.`;
+  const text = `Sida ${book.number} av ${book.pages}. ` + (book.id === PAPER_BOOK
+    ? `Fotona tar ${megabytes(book.size)} av minnet. Boken försvinner av sig själv när appen startas om.`
+    : `Kopian i appen tar ${megabytes(book.size)}. Originalet i Filer påverkas inte om du tar bort boken här.`);
   if (await ask(book.name, text, { keep: "Behåll boken", remove: "Ta bort boken" }) !== "remove") return;
   await removeBook(book.id).catch(() => note("Boken gick inte att ta bort. Försök igen."));
   await refreshLibrary();
@@ -142,7 +143,7 @@ $("removebooks").onclick = async () => {
 // En ny PDF. Den sparas först när den har gått att öppna.
 async function addPdf(file: File) {
   const name = file.name.replace(/\.pdf$/i, "");
-  const known = (await listBooks().catch((): Book[] => [])).find(book => book.name === name && book.size === file.size);
+  const known = (await listBooks()).find(book => book.name === name && book.size === file.size);
   if (known) return openBook(known);
   const text = "Då kommer appen ihåg vilken sida du är på och vad som redan är läst. "
     + `Kopian tar ${megabytes(file.size)} på telefonen och skickas aldrig någonstans.`;
@@ -202,7 +203,13 @@ function showReader() {
 // ---- Fysisk bok ----
 // Man fotar en sida eller ett uppslag i taget medan man läser
 const isPaper = () => book?.id === PAPER_BOOK;
-$("paper").onclick = () => photographPages();
+$("paper").onclick = async () => {
+  const earlier = paperBook();
+  if (!earlier) return photographPages();
+  const answer = await ask("Du har redan en fotad bok", "Börjar du en ny slängs sidorna i den förra.", { continue: "Fortsätt med boken", new: "Börja en ny bok" });
+  if (answer === "continue") openBook(earlier);
+  if (answer === "new") photographPages();
+};
 async function photographPages() {
   if (cameraIsOpen() || turning || reading) return;
   note("");
@@ -213,9 +220,11 @@ async function photographPages() {
     const photo = await takePhoto();
     if (!photo) return void workAhead();
     if (!mine) setBusy(true);
+    const photos = await cutOutPages(photo);
+    if (!mine) forgetPhotos();   // en ny bok ersätter den förra
     const first = pageCount() + 1;
-    addPhotos(await cutOutPages(photo));
-    if (book !== mine) return forgetPhotos();   // boken stängdes under tiden
+    await addPhotos(photos);
+    if (book !== mine) return void refreshLibrary();   // boken stängdes under tiden
     if (!mine) return await showBook({ file: null, id: PAPER_BOOK, number: 1, pages: pageCount() }, true);
     mine.pages = pageCount();
     await turnTo(first, true);
@@ -599,7 +608,6 @@ function closePage() {
   if (page) page.width = page.height = 0;   // släpper bildminnet direkt
   forgetText();
   keepOnly([]);
-  forgetPhotos();
   $("page").replaceChildren();
   book = null;
   turning = waiting = false;
@@ -610,11 +618,7 @@ function closePage() {
   scrollTo(0, 0);
   refreshLibrary();
 }
-$("clear").onclick = async () => {
-  const mine = book, pages = pageCount();
-  if (pages > 1 && await ask("Stänga boken?", `De ${pages} fotade sidorna slängs, för foton sparas aldrig.`, { keep: "Fortsätt läsa", close: "Stäng boken" }) !== "close") return;
-  if (book === mine) closePage();
-};
+$("clear").onclick = closePage;
 $("again").onclick = readAgain;
 async function askToReadAgain() {
   const text = "Sidan har rättningar som du har gjort. De försvinner om sidan läses om.";

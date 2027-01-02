@@ -1,7 +1,7 @@
 // Bokhyllan på enheten (IndexedDB). Uppgifterna om böckerna, själva PDF-filerna och den lästa texten
 // ligger för sig, så att hyllan kan visas utan att röra det stora.
 import type { Book, SavedText } from "../types/types.ts";
-import { PAPER_BOOK, setText, textOf } from "./fysiskbok.ts";
+import { PAPER_BOOK, forgetPhotos, paperBook, setPlace, setText, textOf } from "./fysiskbok.ts";
 
 const BOOKS = "böcker", FILES = "filer", TEXTS = "texter";
 
@@ -36,26 +36,30 @@ async function change<Result>(work: Work<Result>, mode: IDBTransactionMode = "re
   });
 }
 
-// Senast läst först
+// Senast läst först. Den fotade boken är med så länge appen är igång.
 export async function listBooks() {
-  const books = await change<Book[]>(books => books.getAll(), "readonly");
+  const saved = await change<Book[]>(books => books.getAll(), "readonly").catch(e => { console.warn(e); return []; });   // går inte i till exempel privat surfning
+  const paper = paperBook(), books = paper ? [...saved, paper] : saved;
   return books.sort((a, b) => b.opened - a.opened);
 }
 export async function saveBook(book: Book, file: File) {
   await navigator.storage?.persist?.();   // ber telefonen att inte rensa hyllan
   await change((books, files) => { files.put(file, book.id); books.put(book); });
 }
-export const updateBook = (id: string, changes: Partial<Book>) => change(books => {
+export const updateBook = async (id: string, changes: Partial<Book>) => id === PAPER_BOOK ? setPlace(changes) : change(books => {
   const request = books.get(id);
   request.onsuccess = () => { if (request.result) books.put({ ...request.result, ...changes }); };
 });
 export const bookFile = (id: string) => change<File | undefined>((_, files) => files.get(id), "readonly");
-export const removeBook = (id: string) => change((books, files, texts) => {
+export const removeBook = async (id: string) => id === PAPER_BOOK ? forgetPhotos() : change((books, files, texts) => {
   books.delete(id);
   files.delete(id);
   texts.delete(IDBKeyRange.bound([id, 0], [id, Infinity]));
 });
-export const removeAllBooks = () => change((books, files, texts) => { books.clear(); files.clear(); texts.clear(); });
+export function removeAllBooks() {
+  forgetPhotos();
+  return change((books, files, texts) => { books.clear(); files.clear(); texts.clear(); });
+}
 
 // Den lästa texten på en sida. För en fysisk bok finns den bara i minnet.
 const READ_VERSION = 4;   // höj när läsningen av sidor blir bättre, så läses gamla sidor på nytt

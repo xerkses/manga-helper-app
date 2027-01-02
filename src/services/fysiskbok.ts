@@ -1,7 +1,9 @@
-// En fysisk bok som man fotar medan man läser. Fotona och texten finns bara i minnet, och slängs när boken stängs.
+// En fysisk bok som man fotar medan man läser. Den ligger i bokhyllan tills appen startas om,
+// för fotona och texten finns bara i minnet.
 import { findPage, flatSize, flatten, type Corners } from "../layout/boksida.ts";
-import type { SavedText } from "../types/types.ts";
+import type { Book, SavedText } from "../types/types.ts";
 import { el } from "../utils/dom.ts";
+import { loadPhoto, makeCover } from "./sida.ts";
 
 export const PAPER_BOOK = "fysisk bok";   // används som bokens id
 const SEARCH_SIZE = 320;   // sidan letas upp i en liten bild, för det ska gå fort medan kameran rör sig
@@ -9,10 +11,25 @@ const SPREAD_PIXELS = 8e6, PAGE_PIXELS = 5e6;
 
 interface Page { photo: Blob; text?: SavedText }
 let pages: Page[] = [];
+let cover = "";
+let place = { number: 1, opened: 0 };
+
+// Boken så som den visas i bokhyllan, eller null om ingen är fotad
+export const paperBook = (): Book | null => pages.length
+  ? { id: PAPER_BOOK, name: "Fotad bok", size: pages.reduce((sum, page) => sum + page.photo.size, 0), cover, pages: pages.length, ...place } : null;
+export const setPlace = (changes: Partial<Book>) => { place = { number: changes.number ?? place.number, opened: changes.opened ?? place.opened }; };
 
 export const pageCount = () => pages.length;
 export const photoOf = (number: number) => pages[number - 1].photo;
-export const addPhotos = (photos: Blob[]) => { pages.push(...photos.map(photo => ({ photo }))); };
+export async function addPhotos(photos: Blob[]) {
+  if (!pages.length) {
+    const first = await loadPhoto(photos[0]);
+    cover = makeCover(first);
+    first.width = first.height = 0;
+    place = { number: 1, opened: Date.now() };
+  }
+  pages.push(...photos.map(photo => ({ photo })));
+}
 export const removePhoto = (number: number) => { pages.splice(number - 1, 1); };
 export const forgetPhotos = () => { pages = []; };
 export const textOf = (number: number) => pages[number - 1]?.text;

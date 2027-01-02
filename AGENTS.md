@@ -9,7 +9,7 @@ Webbapp för mobilen som hjälper en nybörjare att läsa japansk manga: fota en
 ## Krav från användaren
 
 - **Allt ska fungera utan nät** efter första nedladdningen, och utan Claude eller någon annan tjänst.
-- **Bilder och text lämnar aldrig enheten.** Foton finns bara i minnet och släpps när sidan tas bort. PDF:er sparas i bokhyllan bara om användaren väljer det, och går alltid att ta bort, en i taget eller alla. Läst text, rättningar och översättningar sparas med boken och tas bort med den. Ingen analys, inga API-nycklar.
+- **Bilder och text lämnar aldrig enheten.** Foton finns bara i minnet och försvinner senast när appen startas om. PDF:er sparas i bokhyllan bara om användaren väljer det, och går alltid att ta bort, en i taget eller alla. Läst text, rättningar och översättningar sparas med boken och tas bort med den. Ingen analys, inga API-nycklar.
 - **Språk:** gränssnitt, partiklar, böjningar och småord förklaras på svenska. Översättning, ord och kanji är på engelska.
 - Läsordning: rad för rad, höger till vänster. I böcker ligger nästa sida till vänster, så man sveper åt höger för att gå framåt.
 - **Knappar:** bara ikon där symbolen är självklar (pilar, kryss, högtalare), annars ikon och text. En knapp med bara ikon ska ha `aria-label`. Viktiga val i frågor har alltid text.
@@ -64,7 +64,7 @@ Vad varje fil gör, teknikvalen, licenserna och hur modellerna är ändrade stå
 - **Längst ned** (`#tools`): dubbelpilarna ytterst byter sida i en bok. I mitten finns **Läs sidan**, eller enkla pilar mellan bubblorna när en är vald. `showTools` i `app.ts` är det enda stället som ändrar raden.
 - **Panelen** (`panel.ts`) ligger ovanför raden och är låg eller hög. `makeRoom` i `app.ts` flyttar sidan om den valda bubblan är skymd. På bred skärm ligger panelen bredvid och visar alltid orden.
 - **Inställningarna** (`#settings`) är en ruta som öppnas med kugghjulet, både på startsidan och i läsaren. Böcker och modeller går bara att ta bort från startsidan. Engelskan visas över den japanska texten, om användaren inte väljer under (`installningar.ts`).
-- **Fysisk bok** (`kamera.ts` och `fysiskbok.ts`): en bok utan fil (`file: null`, id `PAPER_BOOK`) som annars fungerar som en PDF, med bläddring och läsning i förväg. Foton och text finns bara i minnet och slängs när boken stängs. `bocker.ts` skickar därför dess text till `fysiskbok.ts`. Ett uppslag delas i två sidor med högersidan först. På sista sidan blir knappen Nästa sida en kamera. Modellerna stoppas medan kameran är öppen. Hittas ingen sida, till exempel på ett vitt bord, används hela bilden.
+- **Fysisk bok** (`kamera.ts` och `fysiskbok.ts`): en bok utan fil (`file: null`, id `PAPER_BOOK`) som annars fungerar som en PDF, med bläddring och läsning i förväg. Foton och text finns bara i minnet. Boken ligger i bokhyllan som "Fotad bok" tills appen startas om, tas bort eller ersätts av en ny. `bocker.ts` skickar därför dess text till `fysiskbok.ts`. Ett uppslag delas i två sidor med högersidan först. På sista sidan blir knappen Nästa sida en kamera. Modellerna stoppas medan kameran är öppen. Hittas ingen sida, till exempel på ett vitt bord, används hela bilden.
 - **Osäker läsning:** ligger modellens säkerhet under `SURE` i `las.ts` får bubblan `guessed`, och panelen ber användaren jämföra med bilden. Modellen kan också vara säker och ha fel, så lova aldrig att resten är rätt.
 - Orden är en rad var. Tryck på raden för tecknen, böjningen och fler betydelser.
 
