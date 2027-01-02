@@ -221,7 +221,7 @@ async function photographPages() {
     const photo = await takePhoto();
     if (!photo) return void workAhead();
     if (!mine) setBusy(true);
-    const photos = await cutOutPages(photo);
+    const photos = await cutOutPages(photo.image, photo.isSpread);
     if (!mine) {
       const { book: created, saved } = await createPaperBook(photos, await listBooks());
       if (!saved) note(NOT_SAVED);

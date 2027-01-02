@@ -84,9 +84,9 @@ export function findPageIn(image: CanvasImageSource, width: number, height: numb
   return findPage(context.getImageData(0, 0, w, h));
 }
 // Beskär och rätar upp sidan. Ett uppslag delas i två, med högersidan först. Syns ingen sida används hela bilden.
-export function cutOutPages(photo: HTMLCanvasElement) {
-  const found = findPageIn(photo, photo.width, photo.height), flat = found ? flattened(photo, found) : photo;
-  if (!found || flat.width <= flat.height) return Promise.all([toBlob(flat)]);
+export function cutOutPages(photo: HTMLCanvasElement, isSpread: boolean) {
+  const found = findPageIn(photo, photo.width, photo.height), flat = found ? flattened(photo, found, isSpread) : photo;
+  if (!isSpread) return Promise.all([toBlob(flat)]);
   const half = Math.round(flat.width / 2);
   return Promise.all([half, 0].map(left => {
     const side = el("canvas", { width: half, height: flat.height });
@@ -94,9 +94,9 @@ export function cutOutPages(photo: HTMLCanvasElement) {
     return toBlob(side);
   }));
 }
-function flattened(photo: HTMLCanvasElement, found: Corners) {
+function flattened(photo: HTMLCanvasElement, found: Corners, isSpread: boolean) {
   const corners = found.map(({ x, y }) => ({ x: x * photo.width, y: y * photo.height })) as Corners;
-  const shape = flatSize(corners, Infinity), { w, h } = flatSize(corners, shape.w > shape.h ? SPREAD_PIXELS : PAGE_PIXELS);
+  const { w, h } = flatSize(corners, isSpread ? SPREAD_PIXELS : PAGE_PIXELS);
   const flat = el("canvas", { width: w, height: h }), context = flat.getContext("2d")!, image = context.createImageData(w, h);
   flatten(photo.getContext("2d")!.getImageData(0, 0, photo.width, photo.height), corners, image);
   context.putImageData(image, 0, 0);

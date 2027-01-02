@@ -50,7 +50,7 @@
 </div>
 </div>
 
-<small id="version">Version 0.42.0</small>
+<small id="version">Version 0.42.1</small>
 </main>
 
 <main id="read" hidden>
@@ -117,6 +117,10 @@
 <button id="closecamera" class="plain" aria-label="Stäng kameran"><svg class="icon" aria-hidden="true"><use href="#i-close"/></svg></button>
 <div id="view"><video id="viewfinder" playsinline muted></video><svg id="overlay" aria-hidden="true"><polygon id="pageframe"/></svg></div>
 <p id="camerahint" role="status"></p>
+<div id="pagechoice" role="radiogroup" aria-label="Vad du fotar">
+<label><input type="radio" name="spread" id="onepage">En sida</label>
+<label><input type="radio" name="spread" id="spread">Uppslag</label>
+</div>
 <button id="shutter" type="button" aria-label="Ta bilden"></button>
 </form></dialog>
 <dialog id="big" aria-label="Tecknet i stor storlek"></dialog>

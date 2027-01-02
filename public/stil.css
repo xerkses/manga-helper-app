@@ -400,6 +400,33 @@ dialog button {
   stroke-linejoin: round;
   vector-effect: non-scaling-stroke;
 }
+#pagechoice {
+  display: flex;
+  gap: 10px;
+  margin-bottom: 18px;
+}
+#pagechoice label {
+  display: grid;
+  place-content: center;
+  min-width: 120px;
+  min-height: 44px;
+  border: 2px solid #77777d;
+  border-radius: 22px;
+  cursor: pointer;
+}
+#pagechoice input {
+  position: absolute;
+  opacity: 0;
+}
+#pagechoice label:has(:checked) {
+  border-color: #ffd900;
+  background: #ffd900;
+  color: #000;
+}
+#pagechoice label:focus-within {
+  outline: 3px solid #fff;
+  outline-offset: 2px;
+}
 #camera #shutter {
   flex: none;
   width: 74px;
