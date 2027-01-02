@@ -1,5 +1,5 @@
 // Skärmen: nedladdning, sidan med bubblor och panelen för den valda bubblan
-import { Stopped, interruptTranslation, jobRunning, runJob, startTranslator, stopJob, stopTranslator, takeCrashedStep, translateText, translatorReady } from "./services/arbetare.ts";
+import { Stopped, interruptTranslation, jobRunning, runJob, startTranslator, stopJob, stopTranslator, takeCrashedStep, translatorReady } from "./services/arbetare.ts";
 import { bookFile, listBooks, removeAllBooks, removeBook, removeText, saveBook, savedText, saveText, updateBook } from "./services/bocker.ts";
 import { $, el, megabytes } from "./utils/dom.ts";
 import { ask } from "./components/fraga.ts";
@@ -7,7 +7,7 @@ import { showLibrary } from "./components/hylla.ts";
 import { calmerHint, coreCount } from "./services/karnor.ts";
 import { download, missingFiles, removeModels, removeOld } from "./services/modeller.ts";
 import { columnLengths } from "./layout/spalter.ts";
-import { looksUntranslated } from "./language/oversattkoll.ts";
+import { translateBubble } from "./services/oversattning.ts";
 import { grip, watchPanelDrag } from "./components/panel.ts";
 import { legend, sentence, wordList } from "./components/ordkort.ts";
 import { listenButton, stopSpeaking } from "./components/rost.ts";
@@ -17,7 +17,7 @@ import { closeSettings, englishFirst, openSettings, showEnglishChoice } from "./
 import { showSkins } from "./components/skin.ts";
 import { drag, placeBeside, removeBeside, showCanvas, slideBack, slideTo } from "./components/blad.ts";
 import { getPage, keepOnly, prepareAround } from "./services/forbered.ts";
-import { AHEAD_STEP, readInAdvance, readsAhead } from "./services/forvag.ts";
+import { AHEAD_STEP, readInAdvance, readsAhead, translateFirst, needsFirst } from "./services/forvag.ts";
 import { watchSwipes } from "./components/svep.ts";
 import { isJapanese } from "./language/kana.ts";
 import type { Book, Bubble, KanjiMap, ReadBubble, ReadJob, ReadResult, SavedBubble, SavedText, WordsJob, WordsResult } from "./types/types.ts";
@@ -398,8 +398,8 @@ async function readPage() {
 const pause = (ms: number) => new Promise<void>(done => setTimeout(done, ms));
 
 // ---- Arbeta i förväg ----
-// Översätter resten av sidan och läser sedan nästa. I den ordningen, för då behövs inte översättaren
-// medan nästa sida läses. Båda ryms inte i minnet.
+// Översätter resten av sidan, läser sedan nästa och översätter dess första bubbla.
+// Läsaren och översättaren turas om, för båda ryms inte i minnet.
 let ahead: object | null = null;   // byts när arbetet ska avbrytas
 let nextInTurn = 0;                // sidan som appen är på väg att läsa, 0 om ingen
 let readingNext = false;
@@ -422,14 +422,18 @@ async function workAhead() {
   }
   if (!isWanted() || !opened?.id || !nextInTurn) return;
   try {
-    if (await savedText(opened.id, nextInTurn) || !isWanted()) return;
-    stopTranslator();
+    const saved = await savedText(opened.id, nextInTurn);
+    if (!isWanted() || saved && !needsFirst(saved, WORDS_VERSION)) return;
+    if (!saved) stopTranslator();
     await freeNeighbours();
     await pause(1000);
     if (!isWanted()) return;
     readingNext = true;
-    const isRead = await readInAdvance(opened.file, opened.id, nextInTurn, WORDS_VERSION, isWanted);
-    if (isRead && isWanted()) $("time").textContent += " Nästa sida är läst.";
+    const text = saved ?? await readInAdvance(opened.file, opened.id, nextInTurn, WORDS_VERSION, isWanted);
+    if (text && isWanted()) await translateFirst(opened.id, nextInTurn, text, isWanted);
+    if (!isWanted()) return;
+    stopTranslator();   // sidorna bredvid behöver minnet
+    if (text) $("time").textContent += " Nästa sida är läst.";
   } catch (e) {
     if (!(e instanceof Stopped)) console.warn(e);
   }
@@ -440,7 +444,7 @@ async function workAhead() {
 function stopAhead() {
   ahead = null;
   nextInTurn = 0;
-  if (readingNext) stopJob();
+  if (readingNext) { stopJob(); stopTranslator(); }
   readingNext = false;
 }
 // En bubbla som just har lästs. De andra och panelen rörs inte, så att det går att trycka på dem under tiden.
@@ -555,13 +559,10 @@ async function translate(b: Bubble) {
   if (!isCurrent()) return;
   try {
     const onPartial = (partial: string) => { if (isCurrent()) { b.english = partial; showPartial(b); } };
-    const text = b.paused ?? b.text;
-    let english = await translateText(text, onPartial);
-    // Misslyckas den: prova en gång till med tydligt slut, det räcker ibland
-    if (isCurrent() && looksUntranslated(english, b.words ?? [])) english = await translateText(text.replaceAll("、", "。") + "。", onPartial);
+    const { english, unsure } = await translateBubble(b, isCurrent, onPartial);
     if (!isCurrent()) return;
     b.english = english;
-    b.unsure = looksUntranslated(english, b.words ?? []);
+    b.unsure = unsure;
     b.state = "done";
     keepText();
   } catch (e) {
