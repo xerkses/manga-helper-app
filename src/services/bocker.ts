@@ -57,7 +57,7 @@ export const removeBook = (id: string) => change((books, files, texts) => {
 export const removeAllBooks = () => change((books, files, texts) => { books.clear(); files.clear(); texts.clear(); });
 
 // Den lästa texten på en sida
-const READ_VERSION = 3;   // höj när läsningen av sidor blir bättre, så läses gamla sidor på nytt
+const READ_VERSION = 4;   // höj när läsningen av sidor blir bättre, så läses gamla sidor på nytt
 export const saveText = (id: string, number: number, text: SavedText) =>
   change((_, __, texts) => { texts.put({ ...text, readVersion: READ_VERSION }, [id, number]); });
 export const removeText = (id: string, number: number) => change((_, __, texts) => { texts.delete([id, number]); });

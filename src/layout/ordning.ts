@@ -3,7 +3,6 @@
 // och bukta, eftersom sidan ofta är fotad snett. Sist ordnas bubblorna inne i varje ruta.
 import type { Box, GrayImage } from "../types/types.ts";
 
-
 // "along" går längs ett mellanrum och "across" tvärs över det, så samma kod duger för vågräta och lodräta
 interface GutterMap { points: Float32Array; length: number; depth: number }
 interface Gutters { horizontal: GutterMap; vertical: GutterMap }
@@ -20,11 +19,12 @@ const BEND = .65;     // kostnad för varje steg i sidled
 const TEXT = -50;     // ett mellanrum går aldrig genom text
 const ENOUGH = .68;   // lägsta snittpoäng för ett mellanrum
 const CLEAR = .85;    // från den här poängen är mellanrummet säkert
+const BLACKER = .05;  // så mycket tydligare ska svarta mellanrum vara för att väljas framför vita
 
 // image: { gray, w, h } med ljushet 0–255. Textrutorna i boxes har samma skala som bilden.
 export function readingOrder<B extends Box>(boxes: B[], image: GrayImage): B[] {
   if (boxes.length < 2) return boxes;
-  const gutters = gutterMaps(image);
+  const gutters = clearestGutters(boxes, image);
   // I en liggande bild syns oftast ett helt uppslag. Då läses hela den högra sidan först.
   const spread = image.w > image.h * 1.1 ? cutColumns(boxes, gutters, {}) : null;
   const pages = spread ? spread.parts : [{ boxes, area: {} }];
@@ -43,6 +43,12 @@ function splitPanels<B extends Box>(boxes: B[], gutters: Gutters, area: Area): B
 }
 
 // ---- Hitta mellanrum ----
+// Vissa sidor har svarta mellanrum. De hittas på samma sätt om bilden görs till ett negativ.
+function clearestGutters(boxes: Box[], image: GrayImage) {
+  const white = gutterMaps(image), black = gutterMaps({ ...image, gray: image.gray.map(light => 255 - light) });
+  const clarity = (gutters: Gutters) => Math.max(cutRows(boxes, gutters, {})?.score ?? 0, cutColumns(boxes, gutters, {})?.score ?? 0);
+  return clarity(black) > clarity(white) + BLACKER ? black : white;
+}
 // Ett mellanrum är papper med en mörkare ramlinje tätt intill på båda sidor. Linjen jämförs med
 // pappret alldeles bredvid, så att tunna linjer syns även där fotot ligger i skugga.
 // Bubblor ritas ofta ovanpå mellanrummen och döljer linjerna, så vitt med en eller ingen linje ger också poäng.

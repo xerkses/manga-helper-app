@@ -91,6 +91,6 @@ Vad varje fil gör, teknikvalen, licenserna och hur modellerna är ändrade stå
 - Ikonen på hemskärmen visades en tid som ett M på användarens iPhone men fungerar nu. Orsaken är inte klarlagd, så ändra inte ikonlänken i `public/index.html` utan anledning.
 - PDF:er med lösenord eller kopieringsskydd går inte att öppna.
 - Översättningen är ungefärlig och kan bli fel på talspråk. Ordlistans första betydelse är inte alltid den rätta.
-- Läsordningen kan bli fel på sidor utan tydliga ramar.
+- Läsordningen kan bli fel på sidor utan tydliga ramar. Mellanrummen får vara vita eller svarta, men samma färg gäller för hela sidan.
 - Bokhyllan är inte bekräftad på iPhone. Kopiorna försvinner troligen om appen tas bort från hemskärmen.
 - Uppläsningen är inte bekräftad på iPhone.
