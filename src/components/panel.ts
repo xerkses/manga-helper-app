@@ -1,5 +1,6 @@
 // Panelen med repliken. Låg visar den repliken och översättningen, hög visar också orden.
 import { $, el, icon } from "../utils/dom.ts";
+import { subtitlesOn } from "./undertext.ts";
 
 const sheet = $("sheet");
 const DRAG = 30;   // så många bildpunkter upp eller ned räcker för att ändra höjden
@@ -33,6 +34,7 @@ function setTall(value: boolean) {
 export function watchPanelDrag(onClose: () => void) {
   let startY: number | null = null;
   sheet.addEventListener("touchstart", e => {
+    if (subtitlesOn()) return;   // där finns inget att dra upp eller stänga
     const onGrip = (e.target as Element).closest(".grip"), fits = sheet.scrollHeight <= sheet.clientHeight;
     const writing = (e.target as Element).closest("textarea");
     startY = e.touches.length === 1 && !writing && (onGrip || (!tall && fits)) ? e.touches[0].clientY : null;   // annars rullar man texten

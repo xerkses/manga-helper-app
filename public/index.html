@@ -49,7 +49,7 @@
 </div>
 </div>
 
-<small id="version">Version 0.38.0</small>
+<small id="version">Version 0.39.0</small>
 </main>
 
 <main id="read" hidden>
@@ -93,6 +93,11 @@
 <!-- Öppnas med kugghjulet på startsidan och i läsaren -->
 <dialog id="settings" aria-labelledby="settingstitle">
 <div class="top"><h2 id="settingstitle">Inställningar</h2><button id="closesettings" class="plain" aria-label="Stäng"><svg class="icon" aria-hidden="true"><use href="#i-close"/></svg></button></div>
+<fieldset><legend>Läsläge</legend>
+<label class="option"><input type="radio" name="mode" id="modelearn">Lär mig, med japanska, uttal och ord</label>
+<label class="option"><input type="radio" name="mode" id="modesubtitles">Undertext, bara översättningen</label>
+<p>I Undertext trycker du på sidan för nästa replik, och på sidnumret för att få fram knapparna.</p>
+</fieldset>
 <fieldset id="skins"><legend>Utseende</legend></fieldset>
 <fieldset><legend>Översättningen till engelska</legend>
 <label class="option"><input type="radio" name="english" id="englishabove">Överst</label>

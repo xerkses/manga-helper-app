@@ -15,6 +15,7 @@ import { grayArea, loadPhoto, makeCover } from "./services/sida.ts";
 import { showAheadChoice, showSpeeds } from "./components/fart.ts";
 import { closeSettings, englishFirst, openSettings, showEnglishChoice } from "./components/installningar.ts";
 import { showSkins } from "./components/skin.ts";
+import { showModeChoice, subtitle, subtitlesOn, watchTaps } from "./components/undertext.ts";
 import { drag, placeBeside, removeBeside, showCanvas, slideBack, slideTo } from "./components/blad.ts";
 import { getPage, keepOnly, prepareAround } from "./services/forbered.ts";
 import { AHEAD_STEP, readInAdvance, readsAhead, isTranslated, translateInAdvance } from "./services/forvag.ts";
@@ -51,6 +52,11 @@ async function start() {
     if (pdf && !reading) prepareNeighbours(pdf);   // de släpptes om nästa sida höll på att läsas
   });
   showEnglishChoice(render);
+  showModeChoice(() => {
+    controlsShown = false;
+    if (subtitlesOn() && bubbles.length && current < 0) select(latest); else render();
+    makeRoom();
+  });
   await refreshLibrary();
   const crashed = takeCrashedStep();
   if (crashed) note(`Appen stängdes förra gången under steget ”${crashed}”. Troligen tog telefonens minne slut.`
@@ -203,11 +209,11 @@ async function openPdf(opened: OpenPdf) {
   $("clear").ariaLabel = "Stäng boken";
   await turnTo(opened.number);
 }
-async function turnTo(number: number) {
+async function turnTo(number: number, readNow = false) {
   if (turning || !pdf) return;
   turning = true;
   const mine = pdf, side = number > pdf.number ? "next" : "previous", turned = number !== pdf.number;
-  const readDirectly = number === nextInTurn;   // appen var på väg dit, så användaren ska inte behöva trycka på Läs sidan
+  const readDirectly = readNow || number === nextInTurn;   // appen var på väg dit, så användaren ska inte behöva trycka på Läs sidan
   forgetText();
   setStatus("Svep till sidan du vill läsa.");
   // En förberedd sida visas direkt. Visa bara att man måste vänta om det tar tid, annars blinkar det.
@@ -254,10 +260,10 @@ function pdfError(e: unknown) {
   return "PDF:en gick inte att öppna. Den kan vara skadad eller kopieringsskyddad.";
 }
 // Ett steg framåt eller bakåt i PDF:en. Ger false om det inte finns någon sida där.
-function turnBy(steps: number) {
+function turnBy(steps: number, readNow = false) {
   const number = (pdf?.number ?? 0) + steps;
   if (!pdf || number < 1 || number > pdf.pages) return false;
-  turnTo(number);
+  turnTo(number, readNow);
   return true;
 }
 $("previous").onclick = () => turnBy(-1);
@@ -279,6 +285,7 @@ $("slider").oninput = () => { $<HTMLInputElement>("number").value = $<HTMLInputE
 $("number").oninput = () => { $<HTMLInputElement>("slider").value = $<HTMLInputElement>("number").value; };
 // Sidnumret överst öppnar en ruta där man kan hoppa långt
 $("place").onclick = () => {
+  if (isBare()) return showControls(true);
   if (!pdf || turning) return;
   const numberBox = $<HTMLInputElement>("number"), slider = $<HTMLInputElement>("slider");
   numberBox.max = slider.max = String(pdf.pages);
@@ -297,6 +304,7 @@ function openDialog(id: string, onAnswer: (answer: string) => void) {
 // ---- Raden längst ned ----
 function showTools() {
   if (turning && !waiting) return;   // raden ändras först när den nya sidan är på plats, annars blinkar den
+  document.body.classList.toggle("bare", isBare());
   const hasText = !!bubbles.length, isChosen = current >= 0, number = pdf?.number ?? 1;
   const disable = (id: string, disabled: boolean) => { $<HTMLButtonElement>(id).disabled = disabled; };
   $("tools").hidden = !page && !pdf || !pdf && !hasText;
@@ -311,9 +319,23 @@ function showTools() {
   $("count").textContent = `${current + 1} av ${bubbles.length}`;
   disable("left", current === bubbles.length - 1);
   disable("right", current === 0);
-  disable("place", waiting || !pdf);
+  disable("place", waiting || !pdf && !isBare());
   $("more").style.visibility = hasText && !reading ? "" : "hidden";
 }
+// I läget Undertext är knapparna gömda medan man läser. Ett tryck på sidnumret tar fram dem, och ett på sidan gömmer dem.
+let controlsShown = false;
+const isBare = () => subtitlesOn() && !controlsShown && (reading || !!bubbles.length);
+function showControls(shown: boolean) {
+  controlsShown = shown;
+  showTools();
+  makeRoom();
+}
+watchTaps(() => {
+  if (turning || reading || bubbles[current]?.editing) return;
+  if (controlsShown && bubbles.length) return showControls(false);
+  if (current < bubbles.length - 1) return select(current + 1);
+  if (bubbles.length || !$("err").hidden) turnBy(1, true);   // sidan är slut, eller saknar text
+});
 // Nästa bubbla är åt vänster, för man läser från höger till vänster
 $("left").onclick = () => select(current + 1);
 $("right").onclick = () => select(current - 1);
@@ -337,6 +359,7 @@ function showSavedText(saved: SavedText) {
   $("time").textContent = "Texten är redan läst.";
   const missing = bubbles.filter(b => !b.words);
   if (missing.length) lookUpWords(missing);
+  if (subtitlesOn()) select(0);
   workAhead();
 }
 function keepText() {
@@ -530,6 +553,7 @@ function bubbleButton({ text, box }: ReadBubble, i: number) {
 // Släpper texten och allt som pågår. Bilden syns tills en ny sida är på plats.
 function forgetText() {
   stopSpeaking();
+  controlsShown = false;
   page = null; bubbles = []; attempt = 0; current = -1; latest = 0; kanji = {}; reading = false;
   stopAhead();
   stopJob();
@@ -651,6 +675,7 @@ function select(i: number) {
   if (!bubbles[i]) return;   // sidan byts just nu
   show(i);
   if (bubbles[i].state !== "new" || reading || workingOnNext) return;
+  if (subtitlesOn() && readsAhead() && bubbles[i].quick) return;   // man trycker fort, och förbättringen ska hinna bli klar
   if (readsAhead()) interruptTranslation();   // det användaren väntar på går före. Den avbrutna görs om sedan.
   translate(bubbles[i]);
 }
@@ -671,14 +696,14 @@ function closePanel() {
 watchPanelDrag(closePanel);
 // Ger sidan plats att rulla upp ovanför panelen, och flyttar den om den valda bubblan är skymd
 function makeRoom() {
-  document.body.style.setProperty("--sheet", (isWide() ? 0 : $("sheet").offsetHeight) + "px");
+  document.body.style.setProperty("--sheet", (isBeside() ? 0 : $("sheet").offsetHeight) + "px");
   if (bubbles[current]) scrollToBubble(bubbles[current]);
 }
 new ResizeObserver(makeRoom).observe($("sheet"));
-const isWide = () => innerWidth >= 900;   // då ligger panelen bredvid sidan, se stil.css
+const isBeside = () => innerWidth >= 900 && !subtitlesOn();   // på bred skärm ligger panelen bredvid sidan, se stil.css
 function scrollToBubble({ box }: Bubble) {
   const area = $("page").getBoundingClientRect();
-  const top = $("bar").offsetHeight, bottom = $("tools").offsetTop - (isWide() ? 0 : $("sheet").offsetHeight);
+  const top = $("bar").offsetHeight, bottom = (isBeside() ? $("tools") : $("sheet")).offsetTop;
   const bubbleTop = area.top + box.y * area.height, height = box.h * area.height;
   if (bubbleTop >= top + 12 && bubbleTop + height <= bottom - 6) return;   // syns redan
   const calm = matchMedia("(prefers-reduced-motion:reduce)").matches;
@@ -691,6 +716,10 @@ function render() {
   sheet.hidden = !b;
   showTools();
   if (!b) return sheet.replaceChildren();
+  if (subtitlesOn() && !b.editing) {
+    const retry = b.state === "error" && !b.quick ? [row(button("Försök igen", () => retryTranslation(b)))] : [];
+    return sheet.replaceChildren(...subtitle(b, current, bubbles.length, reading), ...retry);
+  }
   if (b.editing && written === b && document.getElementById("edit")) return;   // rör inte texten medan den skrivs
   const scrolled = sheet.scrollTop;
   const rest = el("div", { className: "rest" }, ...wordSection(b));   // visas när panelen är hög
